@@ -23,6 +23,11 @@ on:
         required: false
         default: "0"
         type: string
+      hard_timeout_ms:
+        description: "Hard timeout per run in ms before killing a TLE process (default: 30000)"
+        required: false
+        default: "30000"
+        type: string
       build_only:
         description: "Only build Docker images without running benchmarks"
         required: false
@@ -32,7 +37,7 @@ on:
 jobs:
   benchmark:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
 
     steps:
       - name: Checkout repository
@@ -91,6 +96,7 @@ jobs:
           INPUT_PROBLEMS: ${{ inputs.problems }}
           INPUT_RUNS: ${{ inputs.runs }}
           INPUT_COOLDOWN_MS: ${{ inputs.cooldown_ms }}
+          INPUT_HARD_TIMEOUT_MS: ${{ inputs.hard_timeout_ms }}
           INPUT_BUILD_ONLY: ${{ inputs.build_only }}
         run: |
           set -euo pipefail
@@ -98,6 +104,9 @@ jobs:
             --runs "${INPUT_RUNS:-3}"
             --cooldown-ms "${INPUT_COOLDOWN_MS:-0}"
           )
+          if [ -n "${INPUT_HARD_TIMEOUT_MS}" ]; then
+            ARGS+=(--hard-timeout-ms "${INPUT_HARD_TIMEOUT_MS}")
+          fi
           if [ -n "${INPUT_ENVS}" ]; then
             ARGS+=(--env "${INPUT_ENVS}")
           fi

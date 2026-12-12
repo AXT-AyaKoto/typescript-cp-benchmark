@@ -56,7 +56,7 @@ import { TreeMap } from "tstl";
 | `node-latest-tsrs` | `compiler-upgrade` | 導入済み | 導入済み | `npm install` + `npx --yes jsr add @ayaexptech/arcane` |
 | `bun-latest-tsrs` | `compiler-upgrade` | 導入済み | 導入済み | `bun add` + `bunx jsr add @ayaexptech/arcane` |
 | `bun-latest-direct` | `direct` | 導入済み | 導入済み | `bun add` + `bunx jsr add @ayaexptech/arcane` |
-| `bun-latest-aot` | `aot` | 導入済み | 導入済み | `bun add` + `bunx jsr add @ayaexptech/arcane` |
+| `bun-latest-aot` | `aot` | 導入済み | 導入済み | `bun add` + `bunx jsr add @ayaexptech/arcane`（全 `bun-latest-*` 環境で `BUN_JSC_maxPerThreadStackUsage=1073741824`（1 GiB）設定） |
 | `node-latest-strip` | `direct` | 導入済み | 導入済み | `npm install` + `npx --yes jsr add @ayaexptech/arcane`。JSR npm 互換パッケージは事前トランスパイル済み `.js` を配布するため、`node_modules` 内 Type Stripping 制限に抵触せず `sample-libs` を含む `5/5 AC` を確認 |
 | `graaljs` | `alternative` | 導入済み（固定） | 導入済み | `npm install`（`@types/node` は非固定）+ `--registry=https://npm.jsr.io @jsr/ayaexptech__arcane`（`@ayaexptech/arcane` へシンボリックリンク）。`--skipLibCheck` 指定により `sample-libs` を含む全 5 問がコンパイル成功（実行は `TLE`） |
 | `antjs` | `alternative` | 導入済み（固定） | 導入済み（`.npmrc` 経由） | `/opt/judge-base/.npmrc` に `@jsr:registry=https://npm.jsr.io` を設定し `ant add` で導入（`sample-libs` はランタイム互換性により `RE`） |

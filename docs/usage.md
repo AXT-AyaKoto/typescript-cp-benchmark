@@ -44,6 +44,7 @@ bun run report results/2026-12-12T00-00-00Z/raw.json
 | `--platform <platform>` | 未指定 | `docker build` / `docker run` に渡すプラットフォーム（例: `linux/amd64`, `linux/arm64`） |
 | `--no-cache` | `false` | `docker build --no-cache` を付与し、`.cache/inputs/` の入力キャッシュも再生成する |
 | `--compile-timeout-ms <ms>` | `120000` | コンパイルフェーズのタイムアウト（ミリ秒、1000 以上の整数） |
+| `--hard-timeout-ms <ms>` | `30000` | 実行フェーズで TLE プロセスを強制終了するまでの Hard Timeout（ミリ秒、`Math.max(hardTimeoutMs, time_limit_ms)` が有効値） |
 | `-h`, `--help` | - | ヘルプを表示して終了 |
 
 ### `scripts/report.ts` の使い方
@@ -78,8 +79,9 @@ bun run gen-expected --all-missing
    - `problems`: 計測する問題 ID（カンマ区切り、空文字で全問題）
    - `runs`: 1 問題あたりの試行回数（デフォルト `"3"`）
    - `cooldown_ms`: クールダウン時間（ミリ秒、デフォルト `"0"`）
+   - `hard_timeout_ms`: TLE プロセス強制終了までの Hard Timeout（ミリ秒、デフォルト `"30000"`）
    - `build_only`: `true` にするとビルド成否のみ確認
-3. CPU 競合による計測ノイズを防ぐため、ジョブ内では全計測が**直列**に実行されます。
+3. CPU 競合による計測ノイズを防ぐため、ジョブ内では全計測が**直列**に実行されます（ジョブタイムアウト `timeout-minutes: 240`）。
 4. 完了後、ワークフローの Summary に `report.md` が表示され、Artifact（`benchmark-results-<run_number>`）として `raw.json` と `report.md` が保存されます。
 
 ---

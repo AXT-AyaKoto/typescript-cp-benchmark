@@ -54,7 +54,10 @@
 
 - **実時間（Wall time, ms）**: コマンド開始直前と終了直後の `date +%s%3N` の差分で算出します。
 - **Peak RSS（KiB）**: `/usr/bin/time -v` の `Maximum resident set size` から抽出します。
-- **タイムアウト制御**: `timeout -k 1s <TIMEOUT_SEC>s bash -c "$CMD"` を使用します。`run` モードでは `time_limit_ms + 500 ms` を強制終了の猶予とし、終了後に `wall_ms > time_limit_ms` であれば `TLE` と判定します。`compile` モードのデフォルトタイムアウトは `120000 ms`（`--compile-timeout-ms` で変更可能）です。
+- **タイムアウト制御（Soft TL と Hard Timeout の分離）**: `timeout -k 2s <HARD_TIMEOUT_SEC>s bash -c "$CMD"` を使用し、ジャッジの Soft TL（`meta.toml` の `time_limit_ms`）とプロセス強制終了の Hard Timeout（`--hard-timeout-ms`、デフォルト `30000 ms`、`Math.max(hardTimeoutMs, time_limit_ms)`）を分離しています。
+  - `time_limit_ms` を超過しても `effectiveHardTimeoutMs` 以内に完了した場合は強制終了せず、実測の `wall_ms` と `peak_rss_kb` を記録したうえで期待出力との一致判定（`output_matched`）も行います。
+  - `effectiveHardTimeoutMs` を超過して強制終了された場合は `killed = true`（`output_matched = null`）として記録します。
+  - `compile` モードのデフォルトタイムアウトは `120000 ms`（`--compile-timeout-ms` で変更可能）です。
 
 ### 入力キャッシュと出力比較
 
@@ -66,7 +69,7 @@
 1. **`BUILD_ERR`**: Docker イメージのビルドに失敗した場合。他の環境の計測は止めずに続行し、該当環境の全問題が `BUILD_ERR` として記録されます。
 2. **`CE`**: `compile_cmd` が非ゼロ終了コードまたはタイムアウトした場合、あるいは `Main.ts` が見つからない場合。
 3. **`MLE`**: コンテナが OOM Kill（exit code `137` かつタイムアウトでない）された場合、または `peak_rss_kb > memory_limit_mb * 1024` の場合。
-4. **`TLE`**: タイムアウト（exit code `124` 等）または `wall_ms > time_limit_ms` の場合。
+4. **`TLE`**: `killed = true`（Hard Timeout 超過による強制終了）、または `wall_ms > time_limit_ms` の場合。Hard Timeout 内で完走した TLE は `TLE (✓)`（出力一致）または `TLE (WA)`（出力不一致）として実測 Wall time / Peak RSS とともに表示され、強制終了された場合は `>30000 (killed)` 等として表示されます。
 5. **`RE`**: runner メタデータ欠損、または `exit_code !== 0` の場合。
 6. **`WA`**: 正常終了（exit code `0`）したが期待出力と一致しない場合。
 7. **`AC`**: 上記すべてを通過し、出力が期待値と一致した場合。
@@ -80,7 +83,8 @@
 生成される `report.md` には以下のセクションが含まれます。
 
 - **Overall Summary**: 全環境・全問題の互換性（`AC/N`）、平均コンパイル時間、総実行時間（中央値合計）、最大 Peak RSS、`baseline-node22-tsc59` との速度比。
-- **Heavy / Real Problems Summary**: `sample-` 以外の実問題（`practice2-f` や `abc*` 等）に絞った互換性・合計時間・ベースライン比。
+- **Heavy / Real Problems Summary**: `sample-` 以外の実問題（`practice2-f`、`practice2-k`、`practice2-k-fast`（`ModOpsFast` / `number` + 埋め込み Wasm 版）、`yosupo-dynamic-seq-affine`、`abc*` 等）に絞った互換性・合計時間・ベースライン比。
+- **Heavy / Real Problems Speedup Comparison (incl. completed TLE runs)**: `AC` に加えて Hard Timeout 内で完走・出力一致した `TLE (✓)` も比較対象に含め、`baseline-node22-tsc59` に対する高速化倍率を算出する比較表。
 - **Speed Rankings**:
   - `Compile Time Ranking (WJ Reduction)`（コンパイル時間ランキング）
   - `Execution Time Ranking (TLE Avoidance)`（全体および実問題の実行時間ランキング）

@@ -11,6 +11,8 @@ export interface RunSample {
   wall_ms: number;
   peak_rss_kb: number;
   timed_out: boolean;
+  killed?: boolean;
+  output_matched?: boolean | null;
   stderr_tail?: string;
   detail?: string;
 }
@@ -21,6 +23,9 @@ export interface ProblemResult {
   compile_ms: number;
   compile_peak_rss_kb: number;
   compile_stderr_tail?: string;
+  hard_timeout_ms?: number;
+  killed?: boolean;
+  output_matched?: boolean | null;
   median_ms: number | null;
   min_ms: number | null;
   max_ms: number | null;
@@ -63,6 +68,7 @@ export interface BenchmarkRawResult {
     strict_compare: boolean;
     cooldown_ms: number;
     compile_timeout_ms: number;
+    hard_timeout_ms?: number;
   };
   problems: BenchmarkProblemInfo[];
   environments: EnvironmentResult[];
@@ -298,6 +304,9 @@ export function generateReport(raw: BenchmarkRawResult): string {
   lines.push(`- **Strict output compare**: \`${raw.config.strict_compare}\``);
   lines.push(`- **Cooldown**: \`${raw.config.cooldown_ms} ms\``);
   lines.push(`- **Compile timeout**: \`${raw.config.compile_timeout_ms} ms\``);
+  if (raw.config.hard_timeout_ms !== undefined) {
+    lines.push(`- **Hard timeout (run)**: \`${raw.config.hard_timeout_ms} ms\``);
+  }
   lines.push("");
 
   const allBaselineAcMap = buildBaselineAcMap(baselineEnv, raw.problems);
@@ -338,6 +347,107 @@ export function generateReport(raw: BenchmarkRawResult): string {
       );
     }
     lines.push("");
+
+    // Heavy / Real Problems Speedup Comparison (incl. completed TLE runs)
+    const isCompletedValid = (res: ProblemResult | undefined): boolean => {
+      if (!res || res.median_ms === null) return false;
+      if (res.status === "AC") return true;
+      if (res.status === "TLE" && res.killed !== true && res.output_matched !== false) return true;
+      return false;
+    };
+
+    const baseCompletedMap = new Map<string, number>();
+    if (baselineEnv && baselineEnv.build_ok) {
+      for (const p of realProblems) {
+        const res = baselineEnv.problems[p.id];
+        if (isCompletedValid(res) && res.median_ms !== null) {
+          baseCompletedMap.set(p.id, res.median_ms);
+        }
+      }
+    }
+
+    interface SpeedupRow {
+      envId: string;
+      acCount: number;
+      tleValidCount: number;
+      totalReal: number;
+      commonCount: number;
+      envCommonSum: number;
+      baseCommonSum: number;
+      speedup: number | null;
+    }
+
+    const speedupRows: SpeedupRow[] = [];
+    for (const env of raw.environments) {
+      if (!env.build_ok) continue;
+      let acCount = 0;
+      let tleValidCount = 0;
+      let envCommonSum = 0;
+      let baseCommonSum = 0;
+      let commonCount = 0;
+      let allCompletedSum = 0;
+      let allCompletedCount = 0;
+
+      for (const p of realProblems) {
+        const res = env.problems[p.id];
+        if (!isCompletedValid(res) || res?.median_ms === null || res?.median_ms === undefined) continue;
+        if (res.status === "AC") acCount++;
+        else tleValidCount++;
+        allCompletedSum += res.median_ms;
+        allCompletedCount++;
+
+        const baseMs = baseCompletedMap.get(p.id);
+        if (baseMs !== undefined) {
+          envCommonSum += res.median_ms;
+          baseCommonSum += baseMs;
+          commonCount++;
+        }
+      }
+
+      if (allCompletedCount === 0) continue;
+      const speedup =
+        env.env_id === baselineId
+          ? 1.0
+          : commonCount > 0 && envCommonSum > 0
+            ? baseCommonSum / envCommonSum
+            : null;
+      speedupRows.push({
+        envId: env.env_id,
+        acCount,
+        tleValidCount,
+        totalReal: realProblems.length,
+        commonCount,
+        envCommonSum: commonCount > 0 ? envCommonSum : allCompletedSum,
+        baseCommonSum,
+        speedup,
+      });
+    }
+
+    if (speedupRows.length > 0) {
+      speedupRows.sort((a, b) => {
+        if (b.commonCount !== a.commonCount) return b.commonCount - a.commonCount;
+        return (b.speedup ?? -1) - (a.speedup ?? -1);
+      });
+      lines.push(`### Heavy / Real Problems Speedup Comparison (incl. completed TLE runs)`);
+      lines.push("");
+      lines.push(
+        `| Environment | Completed (AC / TLE✓) | Common Total Wall (ms) | Speedup vs \`${baselineId}\` |`
+      );
+      lines.push(`| :--- | :---: | :---: | :---: |`);
+      for (const row of speedupRows) {
+        const compLabel = `${row.acCount + row.tleValidCount}/${row.totalReal} (${row.acCount} AC, ${row.tleValidCount} TLE✓)`;
+        const speedupStr =
+          row.speedup !== null
+            ? row.envId === baselineId
+              ? "1.00x (baseline)"
+              : `${row.speedup.toFixed(2)}x faster${row.commonCount < baseCompletedMap.size ? "*" : ""}`
+            : "-";
+        lines.push(
+          `| \`${escapeMdCell(row.envId)}\` | ${compLabel} | ${formatNum(row.envCommonSum)} | ${speedupStr} |`
+        );
+      }
+      lines.push("");
+    }
   }
 
   // Separated Rankings: WJ (Compile Time) & TLE (Run Time)
@@ -433,8 +543,21 @@ export function generateReport(raw: BenchmarkRawResult): string {
         lines.push(`| \`${escapeMdCell(env.env_id)}\` | \`BUILD_ERR\` | - | - | - | - | - |`);
         continue;
       }
+
+      let statusLabel = `\`${res.status}\``;
+      if (res.status === "TLE" && res.killed !== true) {
+        if (res.output_matched === true) statusLabel = "`TLE (✓)`";
+        else if (res.output_matched === false) statusLabel = "`TLE (WA)`";
+      }
+
+      const hardTimeoutMs = res.hard_timeout_ms ?? raw.config.hard_timeout_ms ?? 30000;
+      const isKilledTle = res.status === "TLE" && res.killed === true;
+      const medianCell = isKilledTle ? `>${hardTimeoutMs} (killed)` : formatNum(res.median_ms);
+      const minCell = isKilledTle ? "-" : formatNum(res.min_ms);
+      const maxCell = isKilledTle ? "-" : formatNum(res.max_ms);
+
       lines.push(
-        `| \`${escapeMdCell(env.env_id)}\` | \`${res.status}\` | ${formatNum(res.median_ms)} | ${formatNum(res.min_ms)} | ${formatNum(res.max_ms)} | ${formatMiB(res.peak_rss_kb)} | ${formatNum(res.compile_ms)} |`
+        `| \`${escapeMdCell(env.env_id)}\` | ${statusLabel} | ${medianCell} | ${minCell} | ${maxCell} | ${formatMiB(res.peak_rss_kb)} | ${formatNum(res.compile_ms)} |`
       );
     }
     lines.push("");

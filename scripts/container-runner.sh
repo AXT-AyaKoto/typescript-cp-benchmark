@@ -2,7 +2,7 @@
 set -uo pipefail
 
 if [ "$#" -lt 1 ]; then
-  echo "Usage: container-runner.sh <compile|run> --cmd <cmd> --meta <path> [--timeout-ms <ms>] [--input <path>] [--output <path>]" >&2
+  echo "Usage: container-runner.sh <compile|run> --cmd <cmd> --meta <path> [--timeout-ms <ms>] [--hard-timeout-ms <ms>] [--input <path>] [--output <path>]" >&2
   exit 2
 fi
 
@@ -11,6 +11,7 @@ shift
 
 CMD=""
 TIMEOUT_MS=""
+HARD_TIMEOUT_MS=""
 INPUT_PATH="/dev/null"
 OUTPUT_PATH="/dev/null"
 META_PATH=""
@@ -23,6 +24,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --timeout-ms)
       TIMEOUT_MS="${2:-}"
+      shift 2
+      ;;
+    --hard-timeout-ms)
+      HARD_TIMEOUT_MS="${2:-}"
       shift 2
       ;;
     --input)
@@ -93,7 +98,13 @@ fi
 cd /judge || exit 1
 
 if [ "$MODE" = "run" ]; then
-  EFFECTIVE_TIMEOUT_MS=$((TIMEOUT_MS + 500))
+  if [ -z "$HARD_TIMEOUT_MS" ]; then
+    HARD_TIMEOUT_MS="$TIMEOUT_MS"
+  fi
+  if [ "$HARD_TIMEOUT_MS" -lt "$TIMEOUT_MS" ]; then
+    HARD_TIMEOUT_MS="$TIMEOUT_MS"
+  fi
+  EFFECTIVE_TIMEOUT_MS="$HARD_TIMEOUT_MS"
   # Match soft stack limit to hard limit (set via docker --ulimit stack=...)
   HARD_STACK="$(ulimit -Hs 2>/dev/null || true)"
   if [ -n "$HARD_STACK" ]; then
@@ -113,12 +124,12 @@ START_MS="$(date +%s%3N)"
 set +e
 if [ "$MODE" = "run" ]; then
   /usr/bin/time -v -o "$TIME_FILE" \
-    timeout -k 1s "${TIMEOUT_SEC}s" \
+    timeout -k 2s "${TIMEOUT_SEC}s" \
     bash -c "$CMD" < "$INPUT_PATH" > "$OUTPUT_PATH" 2> "$STDERR_FILE"
   EXIT_CODE=$?
 else
   /usr/bin/time -v -o "$TIME_FILE" \
-    timeout -k 1s "${TIMEOUT_SEC}s" \
+    timeout -k 2s "${TIMEOUT_SEC}s" \
     bash -c "$CMD" > "$STDERR_FILE" 2>&1
   EXIT_CODE=$?
 fi
@@ -134,11 +145,11 @@ if [ -f "$TIME_FILE" ]; then
   fi
 fi
 
-TIMED_OUT=false
+KILLED=false
 if [ "$EXIT_CODE" -eq 124 ]; then
-  TIMED_OUT=true
-elif [ "$EXIT_CODE" -eq 137 ] && [ "$WALL_MS" -ge $((EFFECTIVE_TIMEOUT_MS - 100)) ]; then
-  TIMED_OUT=true
+  KILLED=true
+elif [ "$EXIT_CODE" -eq 137 ] && [ "$WALL_MS" -ge $((EFFECTIVE_TIMEOUT_MS - 200)) ]; then
+  KILLED=true
 fi
 
 STDERR_TAIL=""
@@ -151,13 +162,15 @@ jq -n \
   --argjson exit_code "$EXIT_CODE" \
   --argjson wall_ms "$WALL_MS" \
   --argjson peak_rss_kb "$PEAK_RSS_KB" \
-  --argjson timed_out "$TIMED_OUT" \
+  --argjson timed_out "$KILLED" \
+  --argjson killed "$KILLED" \
   --arg stderr_tail "$STDERR_TAIL" \
   '{
     exit_code: $exit_code,
     wall_ms: $wall_ms,
     peak_rss_kb: $peak_rss_kb,
     timed_out: $timed_out,
+    killed: $killed,
     stderr_tail: $stderr_tail
   }' > "$META_PATH"
 

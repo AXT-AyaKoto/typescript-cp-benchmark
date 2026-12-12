@@ -1,0 +1,6 @@
+id = "yosupo-dynamic-seq-affine"
+title = "Yosupo - Dynamic Sequence Range Affine Range Sum"
+time_limit_ms = 10000
+memory_limit_mb = 1024
+input_mode = "generator"
+generator_cmd = "bun run generate.ts"

@@ -46,6 +46,7 @@ interface CliOptions {
   platform: string | undefined;
   noCache: boolean;
   compileTimeoutMs: number;
+  hardTimeoutMs: number;
 }
 
 export interface RunnerMeta {
@@ -53,6 +54,7 @@ export interface RunnerMeta {
   wall_ms: number;
   peak_rss_kb: number;
   timed_out: boolean;
+  killed?: boolean;
   stderr_tail: string;
 }
 
@@ -205,6 +207,7 @@ function parseCliArgs(argv: string[]): CliOptions {
     platform: undefined,
     noCache: false,
     compileTimeoutMs: 120000,
+    hardTimeoutMs: 30000,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -262,6 +265,14 @@ function parseCliArgs(argv: string[]): CliOptions {
         opts.compileTimeoutMs = val;
         break;
       }
+      case "--hard-timeout-ms": {
+        const val = Number(argv[++i]);
+        if (!Number.isInteger(val) || val < 1000) {
+          throw new Error("--hard-timeout-ms must be an integer >= 1000");
+        }
+        opts.hardTimeoutMs = val;
+        break;
+      }
       case "-h":
       case "--help":
         console.log(`Usage: bun run bench [options]
@@ -277,6 +288,7 @@ Options:
   --platform <platform>        Docker platform (e.g. linux/amd64, linux/arm64)
   --no-cache                   Pass --no-cache to docker build and regenerate inputs
   --compile-timeout-ms <ms>    Compile timeout in ms (default: 120000)
+  --hard-timeout-ms <ms>       Hard timeout per run before killing TLE process (default: 30000)
 `);
         process.exit(0);
       default:
@@ -637,6 +649,7 @@ function runProblemForEnv(
     const runCmd = substitutePlaceholders(env.run_cmd, problem.meta.memory_limit_mb);
     const samples: RunSample[] = [];
     const memMb = problem.meta.memory_limit_mb;
+    const effectiveHardTimeoutMs = Math.max(opts.hardTimeoutMs, problem.meta.time_limit_ms);
 
     for (let r = 1; r <= opts.runs; r++) {
       const runWorkdir = makeTempDir("ts-cp-run-");
@@ -675,6 +688,8 @@ function runProblemForEnv(
           runCmd,
           "--timeout-ms",
           String(problem.meta.time_limit_ms),
+          "--hard-timeout-ms",
+          String(effectiveHardTimeoutMs),
           "--input",
           "/io/input.txt",
           "--output",
@@ -698,14 +713,17 @@ function runProblemForEnv(
         const exitCode = meta?.exit_code ?? dRes.status ?? -1;
         const wallMs = meta?.wall_ms ?? 0;
         const peakRssKb = meta?.peak_rss_kb ?? 0;
-        const timedOut = meta?.timed_out ?? false;
+        const runnerKilled = meta?.killed ?? meta?.timed_out ?? false;
+        let killed = false;
+        let outputMatched: boolean | null = null;
 
-        if ((dRes.status === 137 || exitCode === 137) && !timedOut) {
+        if ((dRes.status === 137 || exitCode === 137) && !runnerKilled) {
           status = "MLE";
           detail = `OOM killed (exit 137, peak RSS ${peakRssKb} KiB)`;
-        } else if (timedOut || (meta !== null && wallMs > problem.meta.time_limit_ms)) {
+        } else if (runnerKilled || (meta !== null && wallMs > effectiveHardTimeoutMs)) {
           status = "TLE";
-          detail = `Wall time ${wallMs} ms > limit ${problem.meta.time_limit_ms} ms`;
+          killed = true;
+          detail = `Killed at hard timeout ${effectiveHardTimeoutMs} ms (wall ${wallMs} ms)`;
         } else if (!meta) {
           status = "RE";
           detail = `Runner metadata missing (docker exit ${dRes.status}): ${dRes.stderr ?? ""}`.trim();
@@ -715,9 +733,17 @@ function runProblemForEnv(
         } else if (exitCode !== 0) {
           status = "RE";
           detail = `Non-zero exit code ${exitCode}`;
-        } else if (!outputsMatch(actualText, expectedText, opts.strictCompare)) {
-          status = "WA";
-          detail = `Output mismatch (actual ${actualText.length} bytes vs expected ${expectedText.length} bytes)`;
+        } else {
+          outputMatched = outputsMatch(actualText, expectedText, opts.strictCompare);
+          if (wallMs > problem.meta.time_limit_ms) {
+            status = "TLE";
+            detail = `Wall time ${wallMs} ms > limit ${problem.meta.time_limit_ms} ms (${
+              outputMatched ? "output matched" : "output mismatch"
+            })`;
+          } else if (!outputMatched) {
+            status = "WA";
+            detail = `Output mismatch (actual ${actualText.length} bytes vs expected ${expectedText.length} bytes)`;
+          }
         }
 
         samples.push({
@@ -726,7 +752,9 @@ function runProblemForEnv(
           exit_code: exitCode,
           wall_ms: wallMs,
           peak_rss_kb: peakRssKb,
-          timed_out: timedOut,
+          timed_out: killed || status === "TLE",
+          killed,
+          output_matched: outputMatched,
           stderr_tail: meta?.stderr_tail || dRes.stderr?.slice(-1024) || undefined,
           detail,
         });
@@ -744,6 +772,10 @@ function runProblemForEnv(
     const overallStatus: JudgeStatus = firstFailure ? firstFailure.status : "AC";
     const wallTimes = samples.map((s) => s.wall_ms);
     const rssValues = samples.map((s) => s.peak_rss_kb);
+    const anyKilled = samples.some((s) => s.killed === true);
+    const checkedSamples = samples.filter((s) => s.output_matched !== null && s.output_matched !== undefined);
+    const aggOutputMatched: boolean | null =
+      checkedSamples.length > 0 ? checkedSamples.every((s) => s.output_matched === true) : null;
 
     return {
       problem_id: problem.meta.id,
@@ -751,6 +783,9 @@ function runProblemForEnv(
       compile_ms: compileMs,
       compile_peak_rss_kb: compilePeakRssKb,
       compile_stderr_tail: compileStderrTail || undefined,
+      hard_timeout_ms: effectiveHardTimeoutMs,
+      killed: anyKilled,
+      output_matched: aggOutputMatched,
       median_ms: computeMedian(wallTimes),
       min_ms: Math.min(...wallTimes),
       max_ms: Math.max(...wallTimes),
@@ -917,6 +952,7 @@ function main(): void {
       strict_compare: opts.strictCompare,
       cooldown_ms: opts.cooldownMs,
       compile_timeout_ms: opts.compileTimeoutMs,
+      hard_timeout_ms: opts.hardTimeoutMs,
     },
     problems: problemInfos,
     environments: envResults,

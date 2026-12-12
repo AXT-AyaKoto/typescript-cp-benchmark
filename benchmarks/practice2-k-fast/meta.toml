@@ -1,0 +1,6 @@
+id = "practice2-k-fast"
+title = "ACL Practice K - Range Affine Range Sum (ModOpsFast)"
+time_limit_ms = 5000
+memory_limit_mb = 1024
+input_mode = "generator"
+generator_cmd = "bun run generate.ts"

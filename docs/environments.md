@@ -19,26 +19,26 @@
 | 環境 ID | 構成 | コンパイルコマンド | 実行コマンド | 備考 |
 | :--- | :--- | :--- | :--- | :--- |
 | `baseline-node22-tsc59` | `tsc 5.9.2` + `Node.js 22.19.0` | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --noEmitOnError` | `sh /env/node.sh {memory:kb} Main.js ONLINE_JUDGE ATCODER` | 公式 `node.sh` で `--max-old-space-size` 等を設定。`package.json` は `"type": "module"` を省略（CJS 出力により `data-structure-typed` の ESM 不具合を回避しつつ Node 22 の `require(esm)` で `@ayaexptech/arcane` を読み込み） |
-| `baseline-bun12-tsc59` | `tsc 5.9.2` + `Bun 1.2.21` | `bun x --bun tsc Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | `--network=none` でも動くよう `typescript@5.9.2` を `/opt/judge-base` に導入 |
+| `baseline-bun12-tsc59` | `tsc 5.9.2` + `Bun 1.2.21` | `bun x --bun tsc Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | `--network=none` でも動くよう `typescript@5.9.2` を `/opt/judge-base` に導入（AtCoder 2025/10 準拠のため JSC スタック上限はデフォルト） |
 
 ### B. コンパイラ・ランタイム更新枠（`compiler-upgrade`）
 
 | 環境 ID | 構成 | コンパイルコマンド | 実行コマンド | 備考 |
 | :--- | :--- | :--- | :--- | :--- |
-| `node-latest-tsc` | `tsc@latest` + Node.js Latest LTS | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError --skipLibCheck` | `node Main.js` | `nodejs.org/dist/index.json` から最新 LTS を取得（`x64` / `arm64`）。`typescript@latest`（7.0.2）はネイティブ Go コンパイラを同梱しており `tsgo` と同等のコンパイル速度（`--types node --skipLibCheck` 指定・`"type": "module"` 省略） |
-| `bun-latest-tsc` | `tsc@latest` + Bun Latest | `bun x --bun tsc Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --types node --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | 最新 Bun + 最新 `typescript`（`--types node` 指定） |
-| `node-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Node.js Latest LTS | `tsgo Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError --skipLibCheck` | `node Main.js` | Go 製 TypeScript 7 コンパイラによるコンパイル時間検証（`--types node --skipLibCheck` 指定・`"type": "module"` 省略） |
-| `bun-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Bun Latest | `bun --bun /opt/bun/bin/tsgo Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --types node --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | `profile.sh` で `/opt/bun/bin` を `PATH` に追加（`--types node` 指定、`bun --bun` で実行） |
-| `node-latest-tsrs` | `tsrs` (`oxc-project/tsrs`) + Node.js Latest LTS | `tsrs -p .` | `node Main.js` | Rust 製コンパイラ。`tsrs` + `@ts-rs/linux-{x64,arm64}-gnu` + `tsconfig.json` を導入 |
-| `bun-latest-tsrs` | `tsrs` (`oxc-project/tsrs`) + Bun Latest | `bun --bun /opt/bun/bin/tsrs -p .` | `bun Main.js --no-install` | 同上（Bun 実行、`bun --bun` で起動） |
+| `node-latest-tsc` | `tsc@latest` + Node.js Latest LTS | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError --skipLibCheck` | `node --stack-size={memory:kb} Main.js` | `nodejs.org/dist/index.json` から最新 LTS を取得（`x64` / `arm64`）。`typescript@latest`（7.0.2）はネイティブ Go コンパイラを同梱しており `tsgo` と同等のコンパイル速度（`--types node --skipLibCheck` 指定・`"type": "module"` 省略、`--stack-size={memory:kb}` で深い再帰に対応） |
+| `bun-latest-tsc` | `tsc@latest` + Bun Latest | `bun x --bun tsc Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --types node --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | 最新 Bun + 最新 `typescript`（`--types node` 指定、`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定） |
+| `node-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Node.js Latest LTS | `tsgo Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError --skipLibCheck` | `node --stack-size={memory:kb} Main.js` | Go 製 TypeScript 7 コンパイラによるコンパイル時間検証（`--types node --skipLibCheck` 指定・`"type": "module"` 省略、`--stack-size={memory:kb}` 指定） |
+| `bun-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Bun Latest | `bun --bun /opt/bun/bin/tsgo Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --types node --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | `profile.sh` で `/opt/bun/bin` を `PATH` に追加（`--types node` 指定、`bun --bun` で実行、`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定） |
+| `node-latest-tsrs` | `tsrs` (`oxc-project/tsrs`) + Node.js Latest LTS | `tsrs -p .` | `node --stack-size={memory:kb} Main.js` | Rust 製コンパイラ。`tsrs` + `@ts-rs/linux-{x64,arm64}-gnu` + `tsconfig.json`（`"strict": false`）を導入、`--stack-size={memory:kb}` 指定 |
+| `bun-latest-tsrs` | `tsrs` (`oxc-project/tsrs`) + Bun Latest | `bun --bun /opt/bun/bin/tsrs -p .` | `bun Main.js --no-install` | 同上（`tsconfig.json` `"strict": false`、Bun 実行、`bun --bun` で起動、`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定） |
 
 ### C. ランタイム直接実行・バンドル枠（`direct` / `aot`）
 
 | 環境 ID | カテゴリ | 構成 | コンパイルコマンド | 実行コマンド | 備考 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `bun-latest-direct` | `direct` | Bun Latest | （なし） | `bun Main.ts --no-install` | コンパイルステップを省略し `.ts` を直接実行 |
-| `bun-latest-aot` | `aot` | Bun Latest (`bun build --compile`) | `bun build --compile Main.ts --outfile /judge/main` | `./main` | JSC 内蔵の単一実行バイナリを生成して実行 |
-| `node-latest-strip` | `direct` | Node.js Latest LTS | （なし） | `node Main.ts` | ネイティブ Type Stripping。実行時型チェックなし、`enum` / `namespace` / parameter properties 非対応、`node_modules` 内の未コンパイル `.ts` は `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` となる（JSR npm 互換パッケージは事前トランスパイル済み `.js` を配布するため `sample-libs` を含む `5/5 AC` を確認） |
+| `bun-latest-direct` | `direct` | Bun Latest | （なし） | `bun Main.ts --no-install` | コンパイルステップを省略し `.ts` を直接実行（`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定） |
+| `bun-latest-aot` | `aot` | Bun Latest (`bun build --compile`) | `bun build --compile Main.ts --outfile /judge/main` | `./main` | JSC 内蔵の単一実行バイナリを生成して実行（`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定により AtCoder の Node/Deno 相当 1 GiB スタック上限に揃え、`abc448-d` 等の深い再帰に対応） |
+| `node-latest-strip` | `direct` | Node.js Latest LTS | （なし） | `node --stack-size={memory:kb} Main.ts` | ネイティブ Type Stripping（`--stack-size={memory:kb}` 指定）。実行時型チェックなし、`enum` / `namespace` / parameter properties 非対応、`node_modules` 内の未コンパイル `.ts` は `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` となる（JSR npm 互換パッケージは事前トランスパイル済み `.js` を配布するため `sample-libs` を含む `5/5 AC` を確認） |
 
 ### D. AOT ネイティブコンパイラ枠（`aot`）
 

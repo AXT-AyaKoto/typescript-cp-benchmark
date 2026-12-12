@@ -68,6 +68,19 @@ export interface BenchmarkRawResult {
   environments: EnvironmentResult[];
 }
 
+interface SubsetStats {
+  envId: string;
+  category: string;
+  buildOk: boolean;
+  acCount: number;
+  totalProblems: number;
+  avgCompileMs: number | null;
+  totalMedianRunMs: number | null;
+  maxPeakRssKb: number;
+  ratio: number | null;
+  isPartialRatio: boolean;
+}
+
 function formatNum(val: number | null | undefined, digits = 0): string {
   if (val === null || val === undefined || Number.isNaN(val)) return "-";
   return digits > 0 ? val.toFixed(digits) : String(Math.round(val));
@@ -82,11 +95,194 @@ function escapeMdCell(text: string): string {
   return text.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 
+function buildBaselineAcMap(
+  baselineEnv: EnvironmentResult | undefined,
+  problems: BenchmarkProblemInfo[]
+): Map<string, number> {
+  const map = new Map<string, number>();
+  if (!baselineEnv || !baselineEnv.build_ok) return map;
+  for (const p of problems) {
+    const res = baselineEnv.problems[p.id];
+    if (res && res.status === "AC" && res.median_ms !== null) {
+      map.set(p.id, res.median_ms);
+    }
+  }
+  return map;
+}
+
+function computeSubsetStats(
+  env: EnvironmentResult,
+  problems: BenchmarkProblemInfo[],
+  baselineAcMap: Map<string, number>,
+  baselineId: string
+): SubsetStats {
+  const totalProblems = problems.length;
+  if (!env.build_ok) {
+    return {
+      envId: env.env_id,
+      category: env.category,
+      buildOk: false,
+      acCount: 0,
+      totalProblems,
+      avgCompileMs: null,
+      totalMedianRunMs: null,
+      maxPeakRssKb: 0,
+      ratio: null,
+      isPartialRatio: false,
+    };
+  }
+
+  let acCount = 0;
+  let compileSum = 0;
+  let compileCount = 0;
+  let totalMedianRun = 0;
+  let hasRunMedian = false;
+  let maxPeakRssKb = 0;
+  let commonBaseSum = 0;
+  let commonEnvSum = 0;
+  let commonCount = 0;
+
+  for (const p of problems) {
+    const res = env.problems[p.id];
+    if (!res) continue;
+
+    if (res.status !== "BUILD_ERR") {
+      compileSum += res.compile_ms;
+      compileCount++;
+    }
+    if (res.peak_rss_kb !== null && res.peak_rss_kb > maxPeakRssKb) {
+      maxPeakRssKb = res.peak_rss_kb;
+    }
+    if (res.status === "AC") {
+      acCount++;
+      if (res.median_ms !== null) {
+        totalMedianRun += res.median_ms;
+        hasRunMedian = true;
+        const baseMs = baselineAcMap.get(p.id);
+        if (baseMs !== undefined) {
+          commonBaseSum += baseMs;
+          commonEnvSum += res.median_ms;
+          commonCount++;
+        }
+      }
+    }
+  }
+
+  let ratio: number | null = null;
+  let isPartialRatio = false;
+  if (env.env_id === baselineId && acCount > 0) {
+    ratio = 1.0;
+  } else if (commonCount > 0 && commonBaseSum > 0) {
+    ratio = commonEnvSum / commonBaseSum;
+    isPartialRatio = commonCount < totalProblems;
+  }
+
+  return {
+    envId: env.env_id,
+    category: env.category,
+    buildOk: true,
+    acCount,
+    totalProblems,
+    avgCompileMs: compileCount > 0 ? compileSum / compileCount : null,
+    totalMedianRunMs: hasRunMedian ? totalMedianRun : null,
+    maxPeakRssKb,
+    ratio,
+    isPartialRatio,
+  };
+}
+
+function renderSummaryTable(
+  statsList: SubsetStats[],
+  baselineId: string
+): { lines: string[]; hasPartialRatio: boolean } {
+  const lines: string[] = [];
+  let hasPartialRatio = false;
+
+  lines.push(
+    `| Environment | Category | Compatibility | Avg Compile (ms) | Total Median Run (ms) | Max Peak RSS (MiB) | Ratio vs \`${baselineId}\` |`
+  );
+  lines.push(`| :--- | :--- | :---: | :---: | :---: | :---: | :---: |`);
+
+  for (const s of statsList) {
+    if (!s.buildOk) {
+      lines.push(
+        `| \`${escapeMdCell(s.envId)}\` | ${escapeMdCell(s.category)} | \`BUILD_ERR\` (0/${s.totalProblems}) | - | - | - | - |`
+      );
+      continue;
+    }
+
+    const compatStr = `${s.acCount}/${s.totalProblems}`;
+    const avgCompileStr = formatNum(s.avgCompileMs);
+    const totalRunStr =
+      s.acCount === s.totalProblems && s.totalMedianRunMs !== null
+        ? formatNum(s.totalMedianRunMs)
+        : s.totalMedianRunMs !== null
+          ? `${formatNum(s.totalMedianRunMs)} (${s.acCount}/${s.totalProblems} AC)`
+          : "-";
+    const maxRssStr = formatMiB(s.maxPeakRssKb);
+
+    let ratioStr = "-";
+    if (s.ratio !== null) {
+      if (s.isPartialRatio) {
+        ratioStr = `${s.ratio.toFixed(2)}x*`;
+        hasPartialRatio = true;
+      } else {
+        ratioStr = `${s.ratio.toFixed(2)}x`;
+      }
+    }
+
+    lines.push(
+      `| \`${escapeMdCell(s.envId)}\` | ${escapeMdCell(s.category)} | ${compatStr} | ${avgCompileStr} | ${totalRunStr} | ${maxRssStr} | ${ratioStr} |`
+    );
+  }
+
+  return { lines, hasPartialRatio };
+}
+
+function extractRootCause(status: JudgeStatus, rawText: string): string {
+  const text = rawText.trim();
+  if (!text) return status;
+
+  const patterns: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+    [/Maximum call stack size exceeded/i, () => "Stack overflow (`Maximum call stack size exceeded`)"],
+    [/ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/, () => "`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`"],
+    [/ERR_MODULE_NOT_FOUND/, () => "`ERR_MODULE_NOT_FOUND`"],
+    [/Cannot find module ['"]([^'"]+)['"]/, (m) => `Cannot find module \`${m[1]}\``],
+    [/Cannot find name ['"]([^'"]+)['"]/, (m) => `Cannot find name \`${m[1]}\``],
+    [/error (TS\d+):\s*([^\r\n]+)/, (m) => `\`${m[1]}\`: ${m[2].slice(0, 60)}`],
+    [/\b(SC\d{4})\b[:\s]*([^\r\n]*)/, (m) => `\`${m[1]}\`: ${m[2].slice(0, 60)}`],
+    [/OOM killed[^\r\n]*/i, (m) => m[0]],
+    [/Wall time \d+ ms > limit \d+ ms/, (m) => m[0]],
+    [/Output mismatch \([^\)]+\)/, (m) => m[0]],
+    [/SyntaxError:\s*([^\r\n]+)/, (m) => `SyntaxError: ${m[1].slice(0, 60)}`],
+    [/ReferenceError:\s*([^\r\n]+)/, (m) => `ReferenceError: ${m[1].slice(0, 60)}`],
+    [/TypeError:\s*([^\r\n]+)/, (m) => `TypeError: ${m[1].slice(0, 60)}`],
+  ];
+
+  for (const [re, fmt] of patterns) {
+    const match = text.match(re);
+    if (match) {
+      return fmt(match);
+    }
+  }
+
+  const meaningfulLine =
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0 && !l.startsWith("Compile failed") && !l.startsWith("Non-zero exit")) ??
+    text.split(/\r?\n/)[0] ??
+    status;
+
+  return meaningfulLine.length > 80 ? `${meaningfulLine.slice(0, 77)}...` : meaningfulLine;
+}
+
 export function generateReport(raw: BenchmarkRawResult): string {
   const lines: string[] = [];
   const totalProblems = raw.problems.length;
   const baselineId = "baseline-node22-tsc59";
   const baselineEnv = raw.environments.find((e) => e.env_id === baselineId);
+  const realProblems = raw.problems.filter((p) => !p.id.startsWith("sample-"));
 
   lines.push(`# TypeScript AtCoder Benchmark Report`);
   lines.push("");
@@ -104,105 +300,120 @@ export function generateReport(raw: BenchmarkRawResult): string {
   lines.push(`- **Compile timeout**: \`${raw.config.compile_timeout_ms} ms\``);
   lines.push("");
 
-  // Compute baseline total median run ms for AC problems
-  const baselineAcTotals = new Map<string, number>();
-  if (baselineEnv && baselineEnv.build_ok) {
-    for (const p of raw.problems) {
-      const res = baselineEnv.problems[p.id];
-      if (res && res.status === "AC" && res.median_ms !== null) {
-        baselineAcTotals.set(p.id, res.median_ms);
-      }
-    }
-  }
+  const allBaselineAcMap = buildBaselineAcMap(baselineEnv, raw.problems);
+  const allStats = raw.environments.map((env) =>
+    computeSubsetStats(env, raw.problems, allBaselineAcMap, baselineId)
+  );
 
   lines.push(`## Overall Summary`);
   lines.push("");
-  lines.push(
-    `| Environment | Category | Compatibility | Avg Compile (ms) | Total Median Run (ms) | Max Peak RSS (MiB) | Ratio vs \`${baselineId}\` |`
-  );
-  lines.push(`| :--- | :--- | :---: | :---: | :---: | :---: | :---: |`);
-
-  let hasPartialRatio = false;
-
-  for (const env of raw.environments) {
-    if (!env.build_ok) {
-      lines.push(
-        `| \`${escapeMdCell(env.env_id)}\` | ${escapeMdCell(env.category)} | \`BUILD_ERR\` (0/${totalProblems}) | - | - | - | - |`
-      );
-      continue;
-    }
-
-    let acCount = 0;
-    let compileSum = 0;
-    let compileCount = 0;
-    let totalMedianRun = 0;
-    let hasRunMedian = false;
-    let maxPeakRssKb = 0;
-
-    let commonBaseSum = 0;
-    let commonEnvSum = 0;
-    let commonCount = 0;
-
-    for (const p of raw.problems) {
-      const res = env.problems[p.id];
-      if (!res) continue;
-
-      if (res.status !== "BUILD_ERR") {
-        compileSum += res.compile_ms;
-        compileCount++;
-      }
-      if (res.peak_rss_kb !== null && res.peak_rss_kb > maxPeakRssKb) {
-        maxPeakRssKb = res.peak_rss_kb;
-      }
-      if (res.status === "AC") {
-        acCount++;
-        if (res.median_ms !== null) {
-          totalMedianRun += res.median_ms;
-          hasRunMedian = true;
-          const baseMs = baselineAcTotals.get(p.id);
-          if (baseMs !== undefined) {
-            commonBaseSum += baseMs;
-            commonEnvSum += res.median_ms;
-            commonCount++;
-          }
-        }
-      }
-    }
-
-    const compatStr = `${acCount}/${totalProblems}`;
-    const avgCompileStr = compileCount > 0 ? formatNum(compileSum / compileCount) : "-";
-    const totalRunStr =
-      acCount === totalProblems && hasRunMedian
-        ? formatNum(totalMedianRun)
-        : hasRunMedian
-          ? `${formatNum(totalMedianRun)} (${acCount}/${totalProblems} AC)`
-          : "-";
-    const maxRssStr = formatMiB(maxPeakRssKb);
-
-    let ratioStr = "-";
-    if (env.env_id === baselineId && acCount > 0) {
-      ratioStr = "1.00x";
-    } else if (commonCount > 0 && commonBaseSum > 0) {
-      const ratio = commonEnvSum / commonBaseSum;
-      if (commonCount === totalProblems) {
-        ratioStr = `${ratio.toFixed(2)}x`;
-      } else {
-        ratioStr = `${ratio.toFixed(2)}x*`;
-        hasPartialRatio = true;
-      }
-    }
-
-    lines.push(
-      `| \`${escapeMdCell(env.env_id)}\` | ${escapeMdCell(env.category)} | ${compatStr} | ${avgCompileStr} | ${totalRunStr} | ${maxRssStr} | ${ratioStr} |`
-    );
-  }
-  if (hasPartialRatio) {
+  const overallTable = renderSummaryTable(allStats, baselineId);
+  lines.push(...overallTable.lines);
+  if (overallTable.hasPartialRatio) {
     lines.push("");
     lines.push(
       `> \\* Partial compatibility: ratio is computed over the subset of problems where both this environment and \`${baselineId}\` achieved \`AC\`.`
     );
   }
   lines.push("");
+
+  // Heavy / Real Problems Summary
+  const realBaselineAcMap = buildBaselineAcMap(baselineEnv, realProblems);
+  const realStatsMap = new Map<string, SubsetStats>();
+  if (realProblems.length > 0) {
+    const realStats = raw.environments.map((env) => {
+      const s = computeSubsetStats(env, realProblems, realBaselineAcMap, baselineId);
+      realStatsMap.set(env.env_id, s);
+      return s;
+    });
+    const realIdsLabel = realProblems.map((p) => `\`${p.id}\``).join(", ");
+    lines.push(`## Heavy / Real Problems Summary (${realIdsLabel})`);
+    lines.push("");
+    const realTable = renderSummaryTable(realStats, baselineId);
+    lines.push(...realTable.lines);
+    if (realTable.hasPartialRatio) {
+      lines.push("");
+      lines.push(
+        `> \\* Partial compatibility: ratio is computed over the subset of real problems where both this environment and \`${baselineId}\` achieved \`AC\`.`
+      );
+    }
+    lines.push("");
+  }
+
+  // Separated Rankings: WJ (Compile Time) & TLE (Run Time)
+  lines.push(`## Speed Rankings`);
+  lines.push("");
+
+  const compileRanked = allStats
+    .filter((s) => s.buildOk && s.avgCompileMs !== null)
+    .sort((a, b) => (a.avgCompileMs ?? Infinity) - (b.avgCompileMs ?? Infinity));
+
+  if (compileRanked.length > 0) {
+    lines.push(`### Compile Time Ranking (WJ Reduction)`);
+    lines.push("");
+    lines.push(`| Rank | Environment | Category | Avg Compile (ms) | Compatibility |`);
+    lines.push(`| :---: | :--- | :--- | :---: | :---: |`);
+    compileRanked.forEach((s, idx) => {
+      const note = s.avgCompileMs === 0 ? "0 (direct)" : formatNum(s.avgCompileMs);
+      lines.push(
+        `| ${idx + 1} | \`${escapeMdCell(s.envId)}\` | ${escapeMdCell(s.category)} | ${note} | ${s.acCount}/${s.totalProblems} |`
+      );
+    });
+    lines.push("");
+  }
+
+  const execRanked = allStats
+    .filter((s) => s.buildOk && s.totalMedianRunMs !== null && s.acCount > 0)
+    .sort((a, b) => {
+      const aFull = a.acCount === a.totalProblems ? 0 : 1;
+      const bFull = b.acCount === b.totalProblems ? 0 : 1;
+      if (aFull !== bFull) return aFull - bFull;
+      if (b.acCount !== a.acCount) return b.acCount - a.acCount;
+      return (a.totalMedianRunMs ?? Infinity) - (b.totalMedianRunMs ?? Infinity);
+    });
+
+  if (execRanked.length > 0) {
+    lines.push(`### Execution Time Ranking (TLE Avoidance)`);
+    lines.push("");
+    if (realProblems.length > 0) {
+      lines.push(
+        `| Rank | Environment | Compatibility | Total Median Run (ms) | Ratio | Real Problems Median (ms) | Real Ratio |`
+      );
+      lines.push(`| :---: | :--- | :---: | :---: | :---: | :---: | :---: |`);
+    } else {
+      lines.push(`| Rank | Environment | Compatibility | Total Median Run (ms) | Ratio |`);
+      lines.push(`| :---: | :--- | :---: | :---: | :---: |`);
+    }
+
+    execRanked.forEach((s, idx) => {
+      const totalRunStr =
+        s.acCount === s.totalProblems
+          ? formatNum(s.totalMedianRunMs)
+          : `${formatNum(s.totalMedianRunMs)} (${s.acCount}/${s.totalProblems} AC)`;
+      const ratioStr =
+        s.ratio !== null ? `${s.ratio.toFixed(2)}x${s.isPartialRatio ? "*" : ""}` : "-";
+
+      if (realProblems.length > 0) {
+        const rs = realStatsMap.get(s.envId);
+        const realRunStr =
+          rs && rs.totalMedianRunMs !== null
+            ? rs.acCount === rs.totalProblems
+              ? formatNum(rs.totalMedianRunMs)
+              : `${formatNum(rs.totalMedianRunMs)} (${rs.acCount}/${rs.totalProblems} AC)`
+            : "-";
+        const realRatioStr =
+          rs && rs.ratio !== null ? `${rs.ratio.toFixed(2)}x${rs.isPartialRatio ? "*" : ""}` : "-";
+        lines.push(
+          `| ${idx + 1} | \`${escapeMdCell(s.envId)}\` | ${s.acCount}/${s.totalProblems} | ${totalRunStr} | ${ratioStr} | ${realRunStr} | ${realRatioStr} |`
+        );
+      } else {
+        lines.push(
+          `| ${idx + 1} | \`${escapeMdCell(s.envId)}\` | ${s.acCount}/${s.totalProblems} | ${totalRunStr} | ${ratioStr} |`
+        );
+      }
+    });
+    lines.push("");
+  }
 
   // Per-problem tables
   lines.push(`## Per-Problem Details`);
@@ -229,23 +440,30 @@ export function generateReport(raw: BenchmarkRawResult): string {
     lines.push("");
   }
 
-  // Failures & Notes
-  const failures: string[] = [];
+  // Failures & Notes with structured root-cause summary
+  const failureSummaryRows: string[] = [];
+  const failureLogs: string[] = [];
+
   for (const env of raw.environments) {
     if (!env.build_ok) {
-      failures.push(`- **\`${env.env_id}\`** (\`BUILD_ERR\`)`);
-      if (env.build_error) {
-        failures.push("");
-        failures.push("  ```text");
-        failures.push(
-          env.build_error
+      const errText = env.build_error ?? "";
+      const rootCause = extractRootCause("BUILD_ERR", errText);
+      failureSummaryRows.push(
+        `| \`${escapeMdCell(env.env_id)}\` | (all) | \`BUILD_ERR\` | ${escapeMdCell(rootCause)} |`
+      );
+      failureLogs.push(`- **\`${env.env_id}\`** (\`BUILD_ERR\`)`);
+      if (errText.trim()) {
+        failureLogs.push("");
+        failureLogs.push("  ```text");
+        failureLogs.push(
+          errText
             .trim()
             .split("\n")
             .slice(-20)
             .map((l) => `  ${l}`)
             .join("\n")
         );
-        failures.push("  ```");
+        failureLogs.push("  ```");
       }
       continue;
     }
@@ -259,11 +477,16 @@ export function generateReport(raw: BenchmarkRawResult): string {
         res.runs.find((r) => r.status !== "AC")?.stderr_tail ??
         res.runs.find((r) => r.status !== "AC")?.detail ??
         "";
-      failures.push(`- **\`${env.env_id}\` / \`${p.id}\`** (\`${res.status}\`)`);
+      const combinedText = `${errDetail}\n${res.runs.find((r) => r.status !== "AC")?.stderr_tail ?? ""}`;
+      const rootCause = extractRootCause(res.status, combinedText);
+      failureSummaryRows.push(
+        `| \`${escapeMdCell(env.env_id)}\` | \`${escapeMdCell(p.id)}\` | \`${res.status}\` | ${escapeMdCell(rootCause)} |`
+      );
+      failureLogs.push(`- **\`${env.env_id}\` / \`${p.id}\`** (\`${res.status}\`)`);
       if (errDetail.trim()) {
-        failures.push("");
-        failures.push("  ```text");
-        failures.push(
+        failureLogs.push("");
+        failureLogs.push("  ```text");
+        failureLogs.push(
           errDetail
             .trim()
             .split("\n")
@@ -271,15 +494,23 @@ export function generateReport(raw: BenchmarkRawResult): string {
             .map((l) => `  ${l}`)
             .join("\n")
         );
-        failures.push("  ```");
+        failureLogs.push("  ```");
       }
     }
   }
 
-  if (failures.length > 0) {
+  if (failureSummaryRows.length > 0) {
     lines.push(`## Failures & Notes`);
     lines.push("");
-    lines.push(...failures);
+    lines.push(`### Failure Root-Cause Summary`);
+    lines.push("");
+    lines.push(`| Environment | Problem | Status | Root Cause |`);
+    lines.push(`| :--- | :--- | :---: | :--- |`);
+    lines.push(...failureSummaryRows);
+    lines.push("");
+    lines.push(`### Detailed Failure Logs`);
+    lines.push("");
+    lines.push(...failureLogs);
     lines.push("");
   }
 
@@ -305,7 +536,6 @@ function main(): void {
   fs.writeFileSync(reportPath, markdown, "utf8");
   console.log(`Generated report: ${reportPath}`);
   console.log("");
-  // Print overall summary section to stdout
   const summaryStart = markdown.indexOf("## Overall Summary");
   const detailsStart = markdown.indexOf("## Per-Problem Details");
   if (summaryStart !== -1 && detailsStart !== -1) {

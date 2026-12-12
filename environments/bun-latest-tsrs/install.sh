@@ -38,6 +38,7 @@ cat <<'EOF' > /opt/judge-base/tsconfig.json
     "moduleDetection": "force",
     "moduleResolution": "bundler",
     "types": ["node"],
+    "strict": false,
     "verbatimModuleSyntax": true,
     "noEmitOnError": true,
     "skipLibCheck": true

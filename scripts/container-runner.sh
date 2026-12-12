@@ -94,6 +94,11 @@ cd /judge || exit 1
 
 if [ "$MODE" = "run" ]; then
   EFFECTIVE_TIMEOUT_MS=$((TIMEOUT_MS + 500))
+  # Match soft stack limit to hard limit (set via docker --ulimit stack=...)
+  HARD_STACK="$(ulimit -Hs 2>/dev/null || true)"
+  if [ -n "$HARD_STACK" ]; then
+    ulimit -s "$HARD_STACK" 2>/dev/null || true
+  fi
 else
   EFFECTIVE_TIMEOUT_MS="$TIMEOUT_MS"
 fi

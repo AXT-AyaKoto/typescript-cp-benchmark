@@ -44,6 +44,7 @@
 
 - `--cpus=1`: CPU コア数を 1 に制限
 - `--memory=<memory_limit_mb>m --memory-swap=<memory_limit_mb>m`: スワップ込みでメモリ上限を厳格に制限（デフォルト `1024m`）
+- `--ulimit stack=<memory_bytes>:<memory_bytes>`: AtCoder ジャッジに合わせてスタックサイズ上限をメモリ上限と同一バイト数（例: `1024 MiB` = `1073741824`）に設定し、[scripts/container-runner.sh](../scripts/container-runner.sh) 内の `run` モードで `ulimit -s "$(ulimit -Hs)"` によりソフト上限も引き上げ
 - `--network=none`: コンパイル・実行ともに外部ネットワークを遮断
 - `--platform <platform>`: `--platform` 指定時（例: `linux/amd64`）のみ付与
 
@@ -71,3 +72,17 @@
 7. **`AC`**: 上記すべてを通過し、出力が期待値と一致した場合。
 
 複数回（`--runs`）実行した場合、1 回でも `AC` 以外の試行があれば最初の失敗ステータスを問題全体のステータスとし、全試行 `AC` の場合のみ `AC` となります。集計表では実行時間の中央値（`median_ms`）・最小値・最大値、および最大 Peak RSS を報告します。
+
+なお、`benchmarks/<problem-id>/` に `meta.toml` だけ存在し `Main.ts` または `expected.txt` が未配置のディレクトリ（スキャフォールド済み問題）は、`scripts/bench.ts` が `[skip]` 警告を出して安全にスキップします。
+
+## レポート集計仕様（`scripts/report.ts`）
+
+生成される `report.md` には以下のセクションが含まれます。
+
+- **Overall Summary**: 全環境・全問題の互換性（`AC/N`）、平均コンパイル時間、総実行時間（中央値合計）、最大 Peak RSS、`baseline-node22-tsc59` との速度比。
+- **Heavy / Real Problems Summary**: `sample-` 以外の実問題（`practice2-f` や `abc*` 等）に絞った互換性・合計時間・ベースライン比。
+- **Speed Rankings**:
+  - `Compile Time Ranking (WJ Reduction)`（コンパイル時間ランキング）
+  - `Execution Time Ranking (TLE Avoidance)`（全体および実問題の実行時間ランキング）
+- **Per-Problem Details**: 問題別の各環境ステータス・実行時間（中央値 / 最小 / 最大）・Peak RSS・コンパイル時間。
+- **Failures & Notes（Failure Root-Cause Summary）**: `TSxxxx`、`SCxxxx`、`ERR_MODULE_NOT_FOUND`、`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`、`Maximum call stack`、`TLE`、`MLE`、`BUILD_ERR` などのエラーシグネチャを集約した原因サマリー。

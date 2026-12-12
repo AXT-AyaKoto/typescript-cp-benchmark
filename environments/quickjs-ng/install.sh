@@ -39,7 +39,29 @@ qjs --help | head -n 2 || true
 
 mkdir -p /opt/judge-base
 cat <<'EOF' > /opt/judge-base/package.json
-{
-  "type": "module"
-}
+{}
 EOF
+cd /opt/judge-base
+npm install --no-audit --no-fund \
+  ac-library-js@0.1.1 \
+  data-structure-typed@2.0.4 \
+  immutable@5.1.3 \
+  lodash@4.17.21 \
+  mathjs@14.7.0 \
+  tstl@3.0.0 \
+  @types/lodash@4.17.20 \
+  @types/node
+npm install --no-audit --no-fund --registry=https://npm.jsr.io @jsr/ayaexptech__arcane
+node -e '
+const fs = require("fs");
+const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+const ver = pkg.dependencies["@jsr/ayaexptech__arcane"];
+if (ver) {
+  pkg.dependencies["@ayaexptech/arcane"] = `npm:@jsr/ayaexptech__arcane@${ver}`;
+  fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+}
+'
+if [ -d node_modules/@jsr/ayaexptech__arcane ] && [ ! -e node_modules/@ayaexptech/arcane ]; then
+  mkdir -p node_modules/@ayaexptech
+  ln -s ../@jsr/ayaexptech__arcane node_modules/@ayaexptech/arcane
+fi

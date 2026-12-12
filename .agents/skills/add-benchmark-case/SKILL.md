@@ -80,14 +80,20 @@ Main(readFileSync("/dev/stdin", "utf8"));
 
 ## 5. Generate & Verify `expected.txt`
 
-1. Generate the input and run `Main.ts` locally to produce `expected.txt`:
+1. Either use the built-in helper to compile and run `Main.ts` inside the `baseline-node22-tsc59` container:
+   ```bash
+   bun run gen-expected <problem-id>
+   # Or generate for all scaffolded problems missing expected.txt:
+   bun run gen-expected --all-missing
+   ```
+   Or generate locally:
    ```bash
    cd benchmarks/<problem-id>
    bun run generate.ts > /tmp/<problem-id>-input.txt
    bun run Main.ts < /tmp/<problem-id>-input.txt > expected.txt
    ```
 2. **Oracle verification**: Independently verify `expected.txt` using a simple brute-force or alternate-implementation oracle (or cross-check `node` vs `bun` outputs) so `expected.txt` is guaranteed correct, not just self-consistent.
-3. Clean up temporary `/tmp/<problem-id>-input.txt` when done.
+3. Clean up any temporary `/tmp/<problem-id>-input.txt` when done. (Note: scaffolded problems missing `Main.ts` or `expected.txt` are safely skipped with `[skip]` by `scripts/bench.ts`.)
 
 ## 6. Verify Inside Docker Baselines
 

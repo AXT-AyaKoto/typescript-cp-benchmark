@@ -61,7 +61,7 @@ import { TreeMap } from "tstl";
 | `graaljs` | `alternative` | 導入済み（固定） | 導入済み | `npm install`（`@types/node` は非固定）+ `--registry=https://npm.jsr.io @jsr/ayaexptech__arcane`（`@ayaexptech/arcane` へシンボリックリンク）。`--skipLibCheck` 指定により `sample-libs` を含む全 5 問がコンパイル成功（実行は `TLE`） |
 | `antjs` | `alternative` | 導入済み（固定） | 導入済み（`.npmrc` 経由） | `/opt/judge-base/.npmrc` に `@jsr:registry=https://npm.jsr.io` を設定し `ant add` で導入（`sample-libs` はランタイム互換性により `RE`） |
 | `scriptc` | `aot` | 導入済み（固定） | 導入済み | ビルド時バンドル用に `/opt/judge-base/` へ導入（部分対応。`sample-libs` は上流 AOT 制約 `SC1090` により `CE`） |
-| `perry` | `aot` | 除外 | 除外 | 実験的 AOT サブセットであり外部 npm/JSR パッケージのバンドルに非対応のため除外 |
-| `porffor` | `aot` | 除外 | 除外 | 実験的 AOT サブセットであり外部 npm/JSR パッケージに非対応のため除外 |
-| `static-hermes` | `aot` | 除外 | 除外 | Node.js ランタイム・`node_modules` 解決を持たないため除外 |
-| `quickjs-ng` | `alternative` | 除外 | 除外 | Node.js ランタイム・`node_modules` 解決を持たないため除外 |
+| `perry` | `aot` | 導入済み（ビルド時） | 導入済み（ビルド時） | `/opt/judge-base/node_modules` に導入済み（パッケージ未解決による `CE` を解消）。ただし実験的 AOT サブセットのため `sample-libs` は AOT 言語制約により `CE` |
+| `porffor` | `aot` | 導入済み（ビルド時） | 導入済み（ビルド時） | `/opt/judge-base/node_modules` に導入済み。ただし実験的 AOT サブセットのため `sample-libs` は AOT 言語制約により `CE` |
+| `static-hermes` | `aot` | 導入済み（`tsc` 用） | 導入済み（`tsc` 用） | `/opt/judge-base/node_modules` に導入し `tsc` 段階の型解決を通過させる構成。実行環境は Node.js ランタイム・`node_modules` 解決を持たないため実行不可 |
+| `quickjs-ng` | `alternative` | 導入済み（`tsc` 用） | 導入済み（`tsc` 用） | `/opt/judge-base/node_modules` に導入し `tsc` 段階の型解決を通過させる構成（`6/6` コンパイル成功）。`qjs` 実行時に `node:fs` / `node_modules` 非対応のため `RE` として記録 |

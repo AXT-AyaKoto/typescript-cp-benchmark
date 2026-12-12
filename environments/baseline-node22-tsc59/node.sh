@@ -14,4 +14,9 @@ if [ "$MEM_MB" -lt 16 ]; then
   MEM_MB=16
 fi
 
-exec node --max-old-space-size="$MEM_MB" "$SCRIPT" "$@"
+STACK_KB=$(( MEM_KB > 65536 ? MEM_KB - 32768 : MEM_KB / 2 ))
+if [ "$STACK_KB" -lt 1024 ]; then
+  STACK_KB=1024
+fi
+
+exec node --max-old-space-size="$MEM_MB" --stack-size="$STACK_KB" "$SCRIPT" "$@"

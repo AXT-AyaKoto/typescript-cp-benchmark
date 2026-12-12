@@ -36,7 +36,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -44,7 +44,7 @@ jobs:
           bun-version: latest
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build Docker images with Buildx GHA cache
         env:
@@ -67,14 +67,21 @@ jobs:
             env_id="$(echo "$raw_id" | xargs)"
             [ -z "$env_id" ] && continue
             echo "::group::Buildx GHA cache build: ${env_id}"
-            docker buildx build \
+            BUILD_LOG="/tmp/buildx-${env_id}.log"
+            if ! docker buildx build \
+              --progress=plain \
               --load \
               --cache-from "type=gha,scope=bench-${env_id}" \
-              --cache-to "type=gha,mode=max,scope=bench-${env_id}" \
+              --cache-to "type=gha,mode=min,scope=bench-${env_id}" \
               --build-arg "ENV_DIR=environments/${env_id}" \
               -f docker/Dockerfile \
               -t "ts-cp-bench-${env_id}" \
-              . || echo "::warning::Buildx pre-build failed for ${env_id}; bench.ts will record BUILD_ERR."
+              . 2>&1 | tee "$BUILD_LOG"; then
+              echo "::warning::Buildx pre-build failed for ${env_id}; bench.ts will record BUILD_ERR."
+              echo "--- Last 40 lines of ${env_id} build log ---"
+              tail -n 40 "$BUILD_LOG" || true
+            fi
+            rm -f "$BUILD_LOG"
             echo "::endgroup::"
           done
 
@@ -116,7 +123,7 @@ jobs:
 
       - name: Upload benchmark results
         if: ${{ !inputs.build_only && always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: benchmark-results-${{ github.run_number }}
           path: |

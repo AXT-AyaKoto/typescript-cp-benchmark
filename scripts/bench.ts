@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
   generateReport,
   type BenchmarkProblemInfo,
@@ -12,7 +13,7 @@ import {
   type RunSample,
 } from "./report.ts";
 
-interface EnvConfig {
+export interface EnvConfig {
   id: string;
   name: string;
   category: string;
@@ -23,7 +24,7 @@ interface EnvConfig {
   run_env?: Record<string, string>;
 }
 
-interface ProblemMeta {
+export interface ProblemMeta {
   id: string;
   title: string;
   time_limit_ms: number;
@@ -47,7 +48,7 @@ interface CliOptions {
   compileTimeoutMs: number;
 }
 
-interface RunnerMeta {
+export interface RunnerMeta {
   exit_code: number;
   wall_ms: number;
   peak_rss_kb: number;
@@ -184,7 +185,7 @@ function parseTomlFallback(content: string): Record<string, unknown> {
   return root;
 }
 
-function parseToml<T>(content: string): T {
+export function parseToml<T>(content: string): T {
   const bunGlobal = (globalThis as { Bun?: { TOML?: { parse: (s: string) => unknown } } }).Bun;
   if (bunGlobal?.TOML?.parse) {
     return bunGlobal.TOML.parse(content) as T;
@@ -293,7 +294,7 @@ function sleepSync(ms: number): void {
   Atomics.wait(int32, 0, 0, ms);
 }
 
-function substitutePlaceholders(cmd: string, memoryLimitMb: number): string {
+export function substitutePlaceholders(cmd: string, memoryLimitMb: number): string {
   const mb = memoryLimitMb;
   const kb = mb * 1024;
   const b = kb * 1024;
@@ -325,7 +326,7 @@ function computeMedian(values: number[]): number {
   return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-function discoverEnvironments(repoRoot: string, filter: string[] | null): EnvConfig[] {
+export function discoverEnvironments(repoRoot: string, filter: string[] | null): EnvConfig[] {
   const envsDir = path.join(repoRoot, "environments");
   if (!fs.existsSync(envsDir)) return [];
 
@@ -347,7 +348,10 @@ function discoverEnvironments(repoRoot: string, filter: string[] | null): EnvCon
   return configs;
 }
 
-function discoverProblems(repoRoot: string, filter: string[] | null): Array<{ dir: string; meta: ProblemMeta }> {
+export function discoverProblems(
+  repoRoot: string,
+  filter: string[] | null
+): Array<{ dir: string; meta: ProblemMeta }> {
   const benchDir = path.join(repoRoot, "benchmarks");
   if (!fs.existsSync(benchDir)) return [];
 
@@ -370,7 +374,7 @@ function discoverProblems(repoRoot: string, filter: string[] | null): Array<{ di
   return problems;
 }
 
-function prepareInput(
+export function prepareInput(
   repoRoot: string,
   problem: { dir: string; meta: ProblemMeta },
   noCache: boolean
@@ -453,20 +457,20 @@ function buildDockerImage(
   return { ok: true, ms };
 }
 
-function makeTempDir(prefix: string): string {
+export function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   fs.chmodSync(dir, 0o777);
   return dir;
 }
 
-function appendEnvArgs(args: string[], envMap?: Record<string, string>): void {
+export function appendEnvArgs(args: string[], envMap?: Record<string, string>): void {
   if (!envMap) return;
   for (const [k, v] of Object.entries(envMap)) {
     args.push("-e", `${k}=${String(v)}`);
   }
 }
 
-function readRunnerMeta(metaPath: string): RunnerMeta | null {
+export function readRunnerMeta(metaPath: string): RunnerMeta | null {
   if (!fs.existsSync(metaPath)) return null;
   try {
     return JSON.parse(fs.readFileSync(metaPath, "utf8")) as RunnerMeta;
@@ -475,7 +479,7 @@ function readRunnerMeta(metaPath: string): RunnerMeta | null {
   }
 }
 
-function bundleSharedImports(sourcePath: string): string {
+export function bundleSharedImports(sourcePath: string): string {
   const raw = fs.readFileSync(sourcePath, "utf8");
   const sharedImportRe =
     /^import\s+(?:type\s+)?\{[^}]+\}\s+from\s+["'](\.\.\/_shared\/[^"']+)["'];?\r?\n?/gm;
@@ -642,12 +646,15 @@ function runProblemForEnv(
         fs.cpSync(compileWorkdir, runWorkdir, { recursive: true, verbatimSymlinks: true });
         fs.chmodSync(runWorkdir, 0o777);
 
+        const memBytes = memMb * 1024 * 1024;
         const dockerArgs = [
           "run",
           "--rm",
           "--cpus=1",
           `--memory=${memMb}m`,
           `--memory-swap=${memMb}m`,
+          "--ulimit",
+          `stack=${memBytes}:${memBytes}`,
           "--network=none",
         ];
         if (opts.platform) {
@@ -767,25 +774,38 @@ function main(): void {
     process.exit(1);
   }
 
-  const problems = discoverProblems(repoRoot, opts.problems);
-  if (problems.length === 0 && !opts.buildOnly) {
+  const allProblems = discoverProblems(repoRoot, opts.problems);
+  if (allProblems.length === 0 && !opts.buildOnly) {
     console.error("No matching problems found under benchmarks/*/meta.toml");
     process.exit(1);
   }
 
-  // Prepare inputs & expected outputs up front
+  // Filter out scaffolded problems (missing Main.ts or expected.txt) and prepare inputs up front
+  const problems: Array<{ dir: string; meta: ProblemMeta }> = [];
   const preparedInputs = new Map<string, { inputPath: string; expectedText: string }>();
   if (!opts.buildOnly) {
-    for (const p of problems) {
-      const inputPath = prepareInput(repoRoot, p, opts.noCache);
+    for (const p of allProblems) {
+      const mainPath = path.join(p.dir, "Main.ts");
       const expectedPath = path.join(p.dir, p.meta.expected_file ?? "expected.txt");
-      if (!fs.existsSync(expectedPath)) {
-        throw new Error(`Expected output file not found for ${p.meta.id}: ${expectedPath}`);
+      const missing: string[] = [];
+      if (!fs.existsSync(mainPath)) missing.push("Main.ts");
+      if (!fs.existsSync(expectedPath)) missing.push(path.basename(expectedPath));
+      if (missing.length > 0) {
+        console.warn(`[skip] Problem ${p.meta.id} is scaffolded (missing ${missing.join(" and ")}); skipping.`);
+        continue;
       }
+
+      const inputPath = prepareInput(repoRoot, p, opts.noCache);
+      problems.push(p);
       preparedInputs.set(p.meta.id, {
         inputPath,
         expectedText: fs.readFileSync(expectedPath, "utf8"),
       });
+    }
+
+    if (problems.length === 0) {
+      console.log("No runnable problems found (all matching problems are scaffolded).");
+      return;
     }
   }
 
@@ -913,4 +933,12 @@ function main(): void {
   console.log(`Saved report:      ${reportPath}`);
 }
 
-main();
+const isMain =
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  main();
+}

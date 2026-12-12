@@ -47,6 +47,7 @@ cat <<'EOF' > /opt/judge-base/tsconfig.json
     "module": "NodeNext",
     "moduleResolution": "nodenext",
     "types": ["node"],
+    "strict": false,
     "noEmitOnError": true,
     "skipLibCheck": true
   },

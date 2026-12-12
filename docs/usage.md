@@ -52,7 +52,19 @@ bun run report results/2026-12-12T00-00-00Z/raw.json
 bun run report <path/to/raw.json>
 ```
 
-指定した `raw.json` と同じディレクトリに `report.md` を出力し、標準出力にも Overall Summary を表示します。
+指定した `raw.json` と同じディレクトリに `report.md` を出力し、標準出力にも Overall Summary を表示します。`report.md` には Overall Summary に加え、実問題サブセット（Heavy / Real Problems Summary）、WJ・TLE 別のランキング表（Compile / Execution Time Ranking）、および失敗原因サマリー（Failure Root-Cause Summary）が含まれます。
+
+### `scripts/gen-expected.ts` による `expected.txt` 生成
+
+`meta.toml` と `generate.ts` だけ配置されたスキャフォールド済み問題（`Main.ts` または `expected.txt` が未配置の間は `bench.ts` が `[skip]` としてスキップします）に `Main.ts` を配置したあと、`baseline-node22-tsc59` コンテナを使って `expected.txt` を一括生成できます。
+
+```bash
+# 指定した問題の expected.txt を生成
+bun run gen-expected <problem-id>
+
+# expected.txt が未生成の問題をまとめて生成
+bun run gen-expected --all-missing
+```
 
 ---
 
@@ -92,7 +104,7 @@ bun run report <path/to/raw.json>
    ```
 2. **`Main.ts`**: [SPEC.md](../SPEC.md) §2 の標準入出力規約（`readFileSync("/dev/stdin", "utf8")` + `console.log()`）に従った解答コードを作成します。
 3. **`generate.ts`**（`input_mode = "generator"` の場合）: 固定シードの疑似乱数を使い、標準出力へ決定的に入力を書き出すスクリプトを作成します（または `static` モードで `input.txt` を配置します）。
-4. **`expected.txt`**: `generate.ts` の出力を `Main.ts`（および可能なら別実装のオラクル）に流して期待出力を生成・検証します。
+4. **`expected.txt`**: `generate.ts` の出力を `Main.ts`（および可能なら別実装のオラクル）に流して期待出力を生成・検証します。`bun run gen-expected <problem-id>`（または `--all-missing`）を使えば、`baseline-node22-tsc59` コンテナ内でコンパイル・実行して `expected.txt` を自動生成できます。
 5. **動作確認**:
    ```bash
    bun run bench --env baseline-node22-tsc59,baseline-bun12-tsc59 --problem my-problem --runs 2

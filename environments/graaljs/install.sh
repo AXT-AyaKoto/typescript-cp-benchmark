@@ -11,17 +11,22 @@ case "$ARCH" in
     ;;
 esac
 
-RELEASE_JSON="$(curl -fsSL https://api.github.com/repos/oracle/graaljs/releases/latest)"
-GRAAL_URL="$(printf '%s' "$RELEASE_JSON" | jq -r --arg arch "$GRAAL_ARCH" '
-  .assets[]
-  | select(.name | test("^graalnode[0-9]*-community-.*-linux-" + $arch + "\\.tar\\.gz$"))
-  | .browser_download_url
-' | head -n 1)"
-
-if [ -z "$GRAAL_URL" ] || [ "$GRAAL_URL" = "null" ]; then
-  echo "Failed to find graalnode community release tarball for linux-${GRAAL_ARCH}" >&2
+LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/oracle/graaljs/releases/latest)"
+TAG="${LATEST_URL##*/}"
+if [ -z "$TAG" ] || [ "$TAG" = "latest" ]; then
+  echo "Failed to resolve latest graaljs release tag from redirect: $LATEST_URL" >&2
   exit 1
 fi
+
+ASSET="$(curl -fsSL "https://github.com/oracle/graaljs/releases/expanded_assets/${TAG}" \
+  | grep -oE "graalnode[0-9]*-community-[^\" /]*-linux-${GRAAL_ARCH}\\.tar\\.gz" \
+  | head -n 1 || true)"
+if [ -z "$ASSET" ]; then
+  echo "Failed to find graalnode community release tarball for linux-${GRAAL_ARCH} in tag ${TAG}" >&2
+  exit 1
+fi
+
+GRAAL_URL="https://github.com/oracle/graaljs/releases/download/${TAG}/${ASSET}"
 
 curl -fsSL "$GRAAL_URL" -o /tmp/graalnode.tar.gz
 mkdir -p /opt/graaljs

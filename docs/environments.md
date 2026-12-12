@@ -25,9 +25,9 @@
 
 | 環境 ID | 構成 | コンパイルコマンド | 実行コマンド | 備考 |
 | :--- | :--- | :--- | :--- | :--- |
-| `node-latest-tsc` | `tsc@latest` + Node.js Latest LTS | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError` | `node Main.js` | `nodejs.org/dist/index.json` から最新 LTS を取得（`x64` / `arm64`）。TS 6.0+ 向けに `--types node` 指定・`"type": "module"` 省略 |
+| `node-latest-tsc` | `tsc@latest` + Node.js Latest LTS | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError --skipLibCheck` | `node Main.js` | `nodejs.org/dist/index.json` から最新 LTS を取得（`x64` / `arm64`）。`typescript@latest`（7.0.2）はネイティブ Go コンパイラを同梱しており `tsgo` と同等のコンパイル速度（`--types node --skipLibCheck` 指定・`"type": "module"` 省略） |
 | `bun-latest-tsc` | `tsc@latest` + Bun Latest | `bun x --bun tsc Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --types node --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | 最新 Bun + 最新 `typescript`（`--types node` 指定） |
-| `node-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Node.js Latest LTS | `tsgo Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError` | `node Main.js` | Go 製 TypeScript 7 コンパイラによるコンパイル時間検証（`--types node` 指定・`"type": "module"` 省略） |
+| `node-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Node.js Latest LTS | `tsgo Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --noEmitOnError --skipLibCheck` | `node Main.js` | Go 製 TypeScript 7 コンパイラによるコンパイル時間検証（`--types node --skipLibCheck` 指定・`"type": "module"` 省略） |
 | `bun-latest-tsgo` | `tsgo` (`@typescript/native-preview`) + Bun Latest | `bun --bun /opt/bun/bin/tsgo Main.ts --lib ESNext --target ESNext --module ESNext --moduleDetection force --moduleResolution bundler --types node --verbatimModuleSyntax --noEmitOnError --skipLibCheck` | `bun Main.js --no-install` | `profile.sh` で `/opt/bun/bin` を `PATH` に追加（`--types node` 指定、`bun --bun` で実行） |
 | `node-latest-tsrs` | `tsrs` (`oxc-project/tsrs`) + Node.js Latest LTS | `tsrs -p .` | `node Main.js` | Rust 製コンパイラ。`tsrs` + `@ts-rs/linux-{x64,arm64}-gnu` + `tsconfig.json` を導入 |
 | `bun-latest-tsrs` | `tsrs` (`oxc-project/tsrs`) + Bun Latest | `bun --bun /opt/bun/bin/tsrs -p .` | `bun Main.js --no-install` | 同上（Bun 実行、`bun --bun` で起動） |
@@ -44,18 +44,18 @@
 
 | 環境 ID | 構成 | コンパイルコマンド | 実行コマンド | アーキテクチャ / 互換性の注意点 |
 | :--- | :--- | :--- | :--- | :--- |
-| `perry` | Perry (`@perryts/perry`) | `perry compile Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。実験的 AOT サブセットのため外部 npm/JSR ライブラリは除外。`node:fs`（`readFileSync("/dev/stdin")`）はネイティブ実装あり（検証では `cpu-loop`/`graph-bfs`/`io-heavy` が `AC`、`bigint` が `TLE`、`libs` が `CE`） |
+| `perry` | Perry (`@perryts/perry`) | `perry compile Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。`/opt/judge-base/node_modules` 導入済み（外部パッケージ未解決による `CE` を解消）。`node:fs`（`readFileSync("/dev/stdin")`）はネイティブ実装あり（検証では `cpu-loop`/`graph-bfs`/`io-heavy` が `AC`、`bigint`/`practice2-f` が `TLE`、`sample-libs` が AOT 言語制約により `CE`） |
 | `scriptc` | scriptc (`scriptc` / `vercel-labs/scriptc`) | `scriptc build Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。外部ライブラリは導入済みだが部分対応（検証では pure-TS 4 問が `AC`、`sample-libs` が上流制約 `SC1090` により `CE`） |
-| `porffor` | Porffor (`porf`) | `porf Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。外部ライブラリは除外。`node:fs` は部分対応（検証では `cpu-loop`/`graph-bfs`/`io-heavy` が `AC`、`bigint` が `TLE`、`libs` が `CE`） |
-| `static-hermes` | Static Hermes (`shermes`) | `tsc Main.ts --target ESNext --module ESNext --moduleResolution bundler --skipLibCheck --noEmitOnError && shermes -O -o Main Main.js` | `./Main` | `amd64` / `arm64`（ソースビルド）。Node.js ランタイム非搭載のため外部ライブラリ除外。`node:fs` 非対応のため `SPEC.md` 規約の `Main.ts` は `CE` / `RE` となる見込み |
+| `porffor` | Porffor (`porf`) | `porf Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。`/opt/judge-base/node_modules` 導入済み。`node:fs` は部分対応（検証では `cpu-loop`/`graph-bfs`/`io-heavy` が `AC`、`bigint` が `TLE`、`practice2-f`/`sample-libs` が AOT 言語制約により `CE`） |
+| `static-hermes` | Static Hermes (`shermes`) | `tsc Main.ts --target ESNext --module ESNext --moduleResolution bundler --types node --skipLibCheck --noEmitOnError && shermes -O -o Main Main.js` | `./Main` | `amd64` / `arm64`（ソースビルド）。`/opt/judge-base/node_modules` と `--types node --skipLibCheck` により `tsc` 段階の型チェックは通過し、`shermes` / `node:fs` 非対応が正しく評価される構成 |
 
 ### E. 独自・軽量・別系統ランタイム枠（`alternative`）
 
 | 環境 ID | 構成 | コンパイルコマンド | 実行コマンド | アーキテクチャ / 互換性の注意点 |
 | :--- | :--- | :--- | :--- | :--- |
 | `antjs` | Ant.js (`ant`) | （なし） | `ant Main.ts` | `amd64` / `arm64` 対応。`node:fs` 対応。外部ライブラリ + `@jsr/ayaexptech__arcane` を導入（検証では pure-TS 4 問が `AC`、`sample-libs` はランタイム互換性により `RE`） |
-| `quickjs-ng` | QuickJS-NG (`tsc` + `qjs`) | `tsc Main.ts --target ESNext --module ESNext --moduleResolution bundler --skipLibCheck` | `qjs --std Main.js` | `amd64` / `arm64`（ソースビルド）。外部ライブラリ除外。`node:fs` 非対応（`qjs` 独自 API のため）につき `SPEC.md` 規約の `Main.ts` は `5/5 CE` |
-| `graaljs` | GraalJS / GraalNode (`tsc` + `graalnode`) | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --skipLibCheck --noEmitOnError` | `node Main.js` | `amd64` / `aarch64` (`arm64`) 対応。`graalnode` により `node:fs` および全外部ライブラリに対応（`package.json` は `"type": "module"` を省略、`--types node --skipLibCheck` 指定；検証では全 5 問コンパイル成功・3/5 `AC`、`io-heavy`/`libs` は `TLE`） |
+| `quickjs-ng` | QuickJS-NG (`tsc` + `qjs`) | `tsc Main.ts --target ESNext --module ESNext --moduleResolution bundler --types node --skipLibCheck` | `qjs --std Main.js` | `amd64` / `arm64`（ソースビルド）。`/opt/judge-base/node_modules` と `--types node --skipLibCheck` により `tsc` は全問通過し、`qjs` 実行時の `node:fs` 非対応が `RE` として正確に記録される（検証では `6/6` コンパイル成功、`6/6 RE`） |
+| `graaljs` | GraalJS / GraalNode (`tsc` + `graalnode`) | `tsc Main.ts --target ESNext --moduleResolution nodenext --module NodeNext --types node --skipLibCheck --noEmitOnError` | `node Main.js` | `amd64` / `aarch64` (`arm64`) 対応。リダイレクト + `expanded_assets` 解析で `api.github.com` のレート制限を回避。`graalnode` により `node:fs` および全外部ライブラリに対応（検証では `6/6` コンパイル成功、`3/6 AC`、`practice2-f`/`io-heavy`/`libs` は `TLE`） |
 
 ## マルチアーキテクチャ（`arm64` / `amd64`）に関する補足
 

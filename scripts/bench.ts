@@ -475,6 +475,65 @@ function readRunnerMeta(metaPath: string): RunnerMeta | null {
   }
 }
 
+function bundleSharedImports(sourcePath: string): string {
+  const raw = fs.readFileSync(sourcePath, "utf8");
+  const sharedImportRe =
+    /^import\s+(?:type\s+)?\{[^}]+\}\s+from\s+["'](\.\.\/_shared\/[^"']+)["'];?\r?\n?/gm;
+
+  const specifiers: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = sharedImportRe.exec(raw)) !== null) {
+    specifiers.push(match[1]);
+  }
+
+  if (specifiers.length === 0) {
+    return raw;
+  }
+
+  const sourceDir = path.dirname(sourcePath);
+  const seenPaths = new Set<string>();
+  const inlinedBlocks: string[] = [];
+
+  for (const spec of specifiers) {
+    let resolved = path.resolve(sourceDir, spec);
+    if (!fs.existsSync(resolved) && !path.extname(resolved) && fs.existsSync(`${resolved}.ts`)) {
+      resolved = `${resolved}.ts`;
+    }
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`Shared module not found for import "${spec}" in ${sourcePath}: ${resolved}`);
+    }
+    if (seenPaths.has(resolved)) continue;
+    seenPaths.add(resolved);
+
+    const moduleText = fs
+      .readFileSync(resolved, "utf8")
+      .replace(
+        /^(export\s+)(class|function|const|let|var|type|interface|abstract\s+class)\b/gm,
+        "$2"
+      )
+      .trim();
+
+    inlinedBlocks.push(`// --- inlined from ${spec} ---\n${moduleText}`);
+  }
+
+  const stripped = raw.replace(sharedImportRe, "");
+  const inlinePayload = `${inlinedBlocks.join("\n\n")}\n\n`;
+
+  const remainingImportRe = /^import\s+[^\r\n]+(?:\r?\n|$)/gm;
+  let lastImportEnd = 0;
+  while (remainingImportRe.exec(stripped) !== null) {
+    lastImportEnd = remainingImportRe.lastIndex;
+  }
+
+  if (lastImportEnd === 0) {
+    return `${inlinePayload}${stripped.replace(/^\r?\n+/, "")}`;
+  }
+
+  const before = stripped.slice(0, lastImportEnd).replace(/[\r\n]+$/, "");
+  const after = stripped.slice(lastImportEnd).replace(/^[\r\n]+/, "");
+  return `${before}\n\n${inlinePayload}${after}`;
+}
+
 function runProblemForEnv(
   env: EnvConfig,
   problem: { dir: string; meta: ProblemMeta },
@@ -505,7 +564,8 @@ function runProblemForEnv(
 
   try {
     const destSourcePath = path.join(compileWorkdir, sourceFileName);
-    fs.copyFileSync(hostSourcePath, destSourcePath);
+    const bundledSource = bundleSharedImports(hostSourcePath);
+    fs.writeFileSync(destSourcePath, bundledSource, "utf8");
     fs.chmodSync(destSourcePath, 0o666);
 
     let compileMs = 0;

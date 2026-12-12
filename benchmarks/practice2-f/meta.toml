@@ -1,0 +1,6 @@
+id = "practice2-f"
+title = "AtCoder practice2_f - Convolution"
+time_limit_ms = 5000
+memory_limit_mb = 1024
+input_mode = "generator"
+generator_cmd = "bun run generate.ts"

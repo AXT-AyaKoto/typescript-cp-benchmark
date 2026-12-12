@@ -69,6 +69,7 @@ Main(readFileSync("/dev/stdin", "utf8"));
   - `mathjs` (`14.7.0`)
   - `tstl` (`3.0.0`)
 - Keep pure-TS problems free of external packages unless specifically testing library compatibility (like `sample-libs`).
+- **Shared utilities**: Reusable helpers under `benchmarks/_shared/` (such as `import { InputScanner } from "../_shared/input-scanner.ts";`) are automatically inlined into `/judge/Main.ts` by `scripts/bench.ts` so every environment receives a self-contained single file.
 
 ## 4. Deterministic `generate.ts` (`generator` mode)
 

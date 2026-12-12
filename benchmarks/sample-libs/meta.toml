@@ -1,0 +1,6 @@
+id = "sample-libs"
+title = "AtCoder ライブラリ + Arcane 総合検証"
+time_limit_ms = 3000
+memory_limit_mb = 1024
+input_mode = "generator"
+generator_cmd = "bun run generate.ts"

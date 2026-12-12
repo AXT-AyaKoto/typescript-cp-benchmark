@@ -1,0 +1,126 @@
+name: TypeScript CP Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      envs:
+        description: "Comma-separated environment IDs to run (empty = all)"
+        required: false
+        default: ""
+        type: string
+      problems:
+        description: "Comma-separated problem IDs to run (empty = all)"
+        required: false
+        default: ""
+        type: string
+      runs:
+        description: "Number of runs per problem"
+        required: false
+        default: "3"
+        type: string
+      cooldown_ms:
+        description: "Cooldown in ms between runs/problems/envs"
+        required: false
+        default: "0"
+        type: string
+      build_only:
+        description: "Only build Docker images without running benchmarks"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker images with Buildx GHA cache
+        env:
+          INPUT_ENVS: ${{ inputs.envs }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_ENVS}" ]; then
+            IFS=',' read -ra TARGET_ENVS <<< "${INPUT_ENVS}"
+          else
+            TARGET_ENVS=()
+            for d in environments/*/; do
+              env_id="$(basename "$d")"
+              if [ -f "environments/${env_id}/env.toml" ]; then
+                TARGET_ENVS+=("$env_id")
+              fi
+            done
+          fi
+
+          for raw_id in "${TARGET_ENVS[@]}"; do
+            env_id="$(echo "$raw_id" | xargs)"
+            [ -z "$env_id" ] && continue
+            echo "::group::Buildx GHA cache build: ${env_id}"
+            docker buildx build \
+              --load \
+              --cache-from "type=gha,scope=bench-${env_id}" \
+              --cache-to "type=gha,mode=max,scope=bench-${env_id}" \
+              --build-arg "ENV_DIR=environments/${env_id}" \
+              -f docker/Dockerfile \
+              -t "ts-cp-bench-${env_id}" \
+              . || echo "::warning::Buildx pre-build failed for ${env_id}; bench.ts will record BUILD_ERR."
+            echo "::endgroup::"
+          done
+
+      - name: Run benchmark suite (serially)
+        env:
+          INPUT_ENVS: ${{ inputs.envs }}
+          INPUT_PROBLEMS: ${{ inputs.problems }}
+          INPUT_RUNS: ${{ inputs.runs }}
+          INPUT_COOLDOWN_MS: ${{ inputs.cooldown_ms }}
+          INPUT_BUILD_ONLY: ${{ inputs.build_only }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --runs "${INPUT_RUNS:-3}"
+            --cooldown-ms "${INPUT_COOLDOWN_MS:-0}"
+          )
+          if [ -n "${INPUT_ENVS}" ]; then
+            ARGS+=(--env "${INPUT_ENVS}")
+          fi
+          if [ -n "${INPUT_PROBLEMS}" ]; then
+            ARGS+=(--problem "${INPUT_PROBLEMS}")
+          fi
+          if [ "${INPUT_BUILD_ONLY}" = "true" ]; then
+            ARGS+=(--build-only)
+          fi
+
+          bun run bench "${ARGS[@]}"
+
+      - name: Publish report to Step Summary
+        if: ${{ !inputs.build_only && always() }}
+        run: |
+          set -euo pipefail
+          LATEST_REPORT="$(find results -name report.md -type f 2>/dev/null | sort | tail -n 1 || true)"
+          if [ -n "$LATEST_REPORT" ] && [ -f "$LATEST_REPORT" ]; then
+            cat "$LATEST_REPORT" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No report.md generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload benchmark results
+        if: ${{ !inputs.build_only && always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results-${{ github.run_number }}
+          path: |
+            results/*/raw.json
+            results/*/report.md
+          if-no-files-found: warn
+          retention-days: 30

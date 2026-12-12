@@ -1,0 +1,12 @@
+# Benchmark outputs and caches
+results/
+.cache/
+
+# Dependencies
+node_modules/
+
+# Temporary files and OS artifacts
+tmp/
+.tmp/
+*.log
+.DS_Store

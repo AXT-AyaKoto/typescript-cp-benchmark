@@ -1,0 +1,6 @@
+id = "sample-io-heavy"
+title = "大量入出力 + 集計"
+time_limit_ms = 2000
+memory_limit_mb = 1024
+input_mode = "generator"
+generator_cmd = "bun run generate.ts"

@@ -1,0 +1,6 @@
+id = "sample-cpu-loop"
+title = "密な数値計算 + ソート"
+time_limit_ms = 2000
+memory_limit_mb = 1024
+input_mode = "generator"
+generator_cmd = "bun run generate.ts"

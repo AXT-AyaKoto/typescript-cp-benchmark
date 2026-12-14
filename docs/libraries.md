@@ -43,7 +43,7 @@ import { TreeMap } from "tstl";
 
 ## 環境別ライブラリ対応・除外マトリクス
 
-すべてのライブラリが全 18 環境で利用できるわけではありません。ランタイムやコンパイラの制約に応じて、ビルド時導入・除外が分かれます。
+すべてのライブラリが全 20 環境で利用できるわけではありません。ランタイムやコンパイラの制約に応じて、ビルド時導入・除外が分かれます。
 
 | 環境 ID | カテゴリ | AtCoder 6 ライブラリ | `@ayaexptech/arcane` | 導入方式・除外理由 / 注意点 |
 | :--- | :--- | :---: | :---: | :--- |
@@ -64,4 +64,6 @@ import { TreeMap } from "tstl";
 | `perry` | `aot` | 導入済み（ビルド時） | 導入済み（ビルド時） | `/opt/judge-base/node_modules` に導入済み（パッケージ未解決による `CE` を解消）。ただし実験的 AOT サブセットのため `sample-libs` は AOT 言語制約により `CE` |
 | `porffor` | `aot` | 導入済み（ビルド時） | 導入済み（ビルド時） | `/opt/judge-base/node_modules` に導入済み。ただし実験的 AOT サブセットのため `sample-libs` は AOT 言語制約により `CE` |
 | `static-hermes` | `aot` | 導入済み（`tsc` 用） | 導入済み（`tsc` 用） | `/opt/judge-base/node_modules` に導入し `tsc` 段階の型解決を通過させる構成。実行環境は Node.js ランタイム・`node_modules` 解決を持たないため実行不可 |
+| `tsn-forge` | `aot` | 導入済み（固定） | 導入済み | ビルド時解決用に `/opt/judge-base/` へ導入（`sample-libs` は `data-structure-typed@2.0.4` の ESM ディレクトリ import により `TSN2099` で `CE`） |
+| `tsn-gcc` | `aot` | 導入済み（固定） | 導入済み | ビルド時解決用に `/opt/judge-base/` へ導入（`sample-libs` は `data-structure-typed@2.0.4` の ESM ディレクトリ import により `TSN2099` で `CE`） |
 | `quickjs-ng` | `alternative` | 導入済み（`tsc` 用） | 導入済み（`tsc` 用） | `/opt/judge-base/node_modules` に導入し `tsc` 段階の型解決を通過させる構成（`6/6` コンパイル成功）。`qjs` 実行時に `node:fs` / `node_modules` 非対応のため `RE` として記録 |

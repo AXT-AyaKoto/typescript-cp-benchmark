@@ -1,18 +1,18 @@
 # ベンチマーク対象環境一覧
 
-このリポジトリでは、AtCoder 2025/10 仕様のベースラインから最新のコンパイラ・直接実行・AOT ネイティブコンパイラ・独自ランタイムまで、カテゴリ A〜E の全 18 環境を定義しています。
+このリポジトリでは、AtCoder 2025/10 仕様のベースラインから最新のコンパイラ・直接実行・AOT ネイティブコンパイラ・独自ランタイムまで、カテゴリ A〜E の全 20 環境を定義しています。
 
 ## カテゴリ一覧
 
 - **A. `baseline`**: 現行 AtCoder 2025/10 言語アップデート準拠環境（2 環境）
 - **B. `compiler-upgrade`**: Node.js / Bun のバージョンアップおよび `tsgo` / `tsrs` によるコンパイル刷新枠（6 環境）
 - **C. `direct` / `aot`**: コンパイル省略の直接実行枠および Bun 単一バイナリ化（3 環境）
-- **D. `aot`**: TypeScript / JavaScript のネイティブ AOT コンパイラ枠（4 環境）
+- **D. `aot`**: TypeScript / JavaScript のネイティブ AOT コンパイラ枠（6 環境）
 - **E. `alternative`**: 独自 JIT・非 JIT 軽量インタプリタ・JVM 系エンジン枠（3 環境）
 
 ---
 
-## 全 18 環境の詳細
+## 全 20 環境の詳細
 
 ### A. ベースライン（`baseline`）
 
@@ -48,6 +48,8 @@
 | `scriptc` | scriptc (`scriptc` / `vercel-labs/scriptc`) | `scriptc build Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。外部ライブラリは導入済みだが部分対応（検証では pure-TS 4 問が `AC`、`sample-libs` が上流制約 `SC1090` により `CE`） |
 | `porffor` | Porffor (`porf`) | `porf Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応。`/opt/judge-base/node_modules` 導入済み。`node:fs` は部分対応（検証では `cpu-loop`/`graph-bfs`/`io-heavy` が `AC`、`bigint` が `TLE`、`practice2-f`/`sample-libs` が AOT 言語制約により `CE`） |
 | `static-hermes` | Static Hermes (`shermes`) | `tsc Main.ts --target ESNext --module ESNext --moduleResolution bundler --types node --skipLibCheck --noEmitOnError && shermes -O -o Main Main.js` | `./Main` | `amd64` / `arm64`（ソースビルド）。`/opt/judge-base/node_modules` と `--types node --skipLibCheck` により `tsc` 段階の型チェックは通過し、`shermes` / `node:fs` 非対応が正しく評価される構成 |
+| `tsn-forge` | tsn `0.3.5` (Forge Backend) | `tsn build --backend forge Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応（プリビルド）。`/opt/judge-base/node_modules` 導入済み。Forge ネイティブバックエンドで高速ビルド（検証では `11/16 AC`、3 問 `TLE`（出力一致）、`abc445-d` が `TS7053`、`sample-libs` が `TSN2099` により `CE`） |
+| `tsn-gcc` | tsn `0.3.5` (C / GCC Backend) | `tsn build --release Main.ts -o Main` | `./Main` | `amd64` / `arm64` 対応（プリビルド + `gcc`）。`/opt/judge-base/node_modules` 導入済み。C コード生成 + `gcc` 最適化ビルド（検証では `12/16 AC`、2 問 `TLE`（出力一致）、`abc445-d` が `TS7053`、`sample-libs` が `TSN2099` により `CE`） |
 
 ### E. 独自・軽量・別系統ランタイム枠（`alternative`）
 

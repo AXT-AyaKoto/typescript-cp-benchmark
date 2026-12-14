@@ -10,7 +10,7 @@
 
 <!-- ここからはAIが自由に書いて良い -->
 
-将来の AtCoder 言語アップデート提案に向けて、現行の TypeScript 実行環境（`tsc 5.9.2` + `Node.js 22.19.0` / `Bun 1.2.21`）と新規提案候補（コンパイラ刷新・直接実行・AOT ネイティブコンパイラ・独自ランタイムなど全 18 環境）を、同一の Docker コンテナ条件で比較計測するためのベンチマーク基盤です。
+将来の AtCoder 言語アップデート提案に向けて、現行の TypeScript 実行環境（`tsc 5.9.2` + `Node.js 22.19.0` / `Bun 1.2.21`）と新規提案候補（コンパイラ刷新・直接実行・AOT ネイティブコンパイラ・独自ランタイムなど全 20 環境）を、同一の Docker コンテナ条件で比較計測するためのベンチマーク基盤です。
 
 ## 特長
 
@@ -56,7 +56,7 @@ bun run report results/<timestamp>/raw.json
 ├── benchmarks/                      # 1 ディレクトリ = 1 ベンチマーク問題
 ├── docker/Dockerfile                # 全環境共通のベース Dockerfile (ubuntu:24.04)
 ├── docs/                            # 詳細ドキュメント
-├── environments/                    # 1 ディレクトリ = 1 実行環境（計 18 環境）
+├── environments/                    # 1 ディレクトリ = 1 実行環境（計 20 環境）
 ├── results/                         # 計測結果出力先（.gitignore 対象）
 ├── scripts/
 │   ├── bench.ts                     # ビルド・実行・計測・集計 CLI

@@ -33,6 +33,11 @@ on:
         required: false
         default: false
         type: boolean
+      no_cache:
+        description: "Rebuild Docker images without cache (to pull latest toolchains)"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   benchmark:
@@ -54,6 +59,7 @@ jobs:
       - name: Build Docker images with Buildx GHA cache
         env:
           INPUT_ENVS: ${{ inputs.envs }}
+          INPUT_NO_CACHE: ${{ inputs.no_cache }}
         run: |
           set -euo pipefail
           if [ -n "${INPUT_ENVS}" ]; then
@@ -73,15 +79,20 @@ jobs:
             [ -z "$env_id" ] && continue
             echo "::group::Buildx GHA cache build: ${env_id}"
             BUILD_LOG="/tmp/buildx-${env_id}.log"
-            if ! docker buildx build \
-              --progress=plain \
-              --load \
-              --cache-from "type=gha,scope=bench-${env_id}" \
-              --cache-to "type=gha,mode=min,scope=bench-${env_id}" \
-              --build-arg "ENV_DIR=environments/${env_id}" \
-              -f docker/Dockerfile \
-              -t "ts-cp-bench-${env_id}" \
-              . 2>&1 | tee "$BUILD_LOG"; then
+            BUILDX_ARGS=(
+              --progress=plain
+              --load
+              --cache-to "type=gha,mode=min,scope=bench-${env_id}"
+              --build-arg "ENV_DIR=environments/${env_id}"
+              -f docker/Dockerfile
+              -t "ts-cp-bench-${env_id}"
+            )
+            if [ "${INPUT_NO_CACHE}" = "true" ]; then
+              BUILDX_ARGS+=(--no-cache --pull)
+            else
+              BUILDX_ARGS+=(--cache-from "type=gha,scope=bench-${env_id}")
+            fi
+            if ! docker buildx build "${BUILDX_ARGS[@]}" . 2>&1 | tee "$BUILD_LOG"; then
               echo "::warning::Buildx pre-build failed for ${env_id}; bench.ts will record BUILD_ERR."
               echo "--- Last 40 lines of ${env_id} build log ---"
               tail -n 40 "$BUILD_LOG" || true

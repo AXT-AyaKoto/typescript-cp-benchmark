@@ -81,6 +81,7 @@ bun run gen-expected --all-missing
    - `cooldown_ms`: クールダウン時間（ミリ秒、デフォルト `"0"`）
    - `hard_timeout_ms`: TLE プロセス強制終了までの Hard Timeout（ミリ秒、デフォルト `"30000"`）
    - `build_only`: `true` にするとビルド成否のみ確認
+   - `no_cache`: `true` にすると Docker ビルドキャッシュを無効化して最新バージョンで再ビルド
 3. CPU 競合による計測ノイズを防ぐため、ジョブ内では全計測が**直列**に実行されます（ジョブタイムアウト `timeout-minutes: 240`）。
 4. 完了後、ワークフローの Summary に `report.md` が表示され、Artifact（`benchmark-results-<run_number>`）として `raw.json` と `report.md` が保存されます。
 

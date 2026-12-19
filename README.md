@@ -44,7 +44,7 @@ bun run report results/<timestamp>/raw.json
 ### GitHub Actions での実行
 
 1. リポジトリの **Actions** タブから **TypeScript CP Benchmark**（[benchmark.yml](.github/workflows/benchmark.yml)）を選択します。
-2. **Run workflow** を押し、必要に応じて `envs`（カンマ区切り）・`problems`・`runs`・`cooldown_ms`・`build_only` を指定して実行します。
+2. **Run workflow** を押し、必要に応じて `envs`（カンマ区切り）・`problems`・`runs`・`cooldown_ms`・`build_only`・`no_cache` を指定して実行します。
 3. 完了後、**Job Summary** に `report.md` が表示され、Artifact として `raw.json` と `report.md` をダウンロードできます。
 
 ## リポジトリ構成

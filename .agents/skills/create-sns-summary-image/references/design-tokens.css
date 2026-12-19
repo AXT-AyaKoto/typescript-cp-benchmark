@@ -1,0 +1,230 @@
+/* ==========================================================================
+   typescript-cp-benchmark — SNS Summary Image Design Tokens (1920x1080 Dark)
+   Style: Vercel / Cloudflare / VoidZero inspired | Accent: oklch hue 281.44
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=M+PLUS+1+Code:wght@400;500;600;700&family=M+PLUS+1:wght@400;500;600;700&family=Ubuntu:wght@400;500;700&display=swap');
+
+:root {
+  /* Neutrals (tinted subtly toward hue 281.44) */
+  --bg: oklch(0.115 0.006 281.44);
+  --surface: oklch(0.155 0.008 281.44);
+  --surface-card: oklch(0.135 0.007 281.44 / 0.85);
+  --surface-2: oklch(0.19 0.01 281.44);
+  --border: oklch(0.26 0.012 281.44);
+  --border-subtle: oklch(0.21 0.009 281.44);
+  --text: oklch(0.95 0.005 281.44);
+  --text-muted: oklch(0.68 0.012 281.44);
+  --text-dim: oklch(0.50 0.012 281.44);
+
+  /* Brand Accent (oklch hue = 281.44) */
+  --accent: oklch(0.68 0.20 281.44);
+  --accent-bright: oklch(0.78 0.17 281.44);
+  --accent-soft: oklch(0.68 0.20 281.44 / 0.14);
+  --accent-border: oklch(0.68 0.20 281.44 / 0.55);
+  --accent-glow: oklch(0.52 0.22 281.44 / 0.16);
+
+  /* AtCoder-Inspired Status Palette */
+  --tier-blue-bg: oklch(0.36 0.11 250 / 0.24);
+  --tier-blue-bar: oklch(0.56 0.18 250 / 0.62);
+  --tier-blue-bd: oklch(0.62 0.17 250 / 0.42);
+  --tier-blue-fg: oklch(0.95 0.03 250);
+
+  --tier-cyan-bg: oklch(0.38 0.09 205 / 0.24);
+  --tier-cyan-bar: oklch(0.58 0.15 205 / 0.58);
+  --tier-cyan-bd: oklch(0.66 0.14 205 / 0.42);
+  --tier-cyan-fg: oklch(0.95 0.03 205);
+
+  --tier-green-bg: oklch(0.38 0.10 150 / 0.24);
+  --tier-green-bar: oklch(0.56 0.16 150 / 0.58);
+  --tier-green-bd: oklch(0.64 0.15 150 / 0.42);
+  --tier-green-fg: oklch(0.95 0.03 150);
+
+  --tier-yg-bg: oklch(0.40 0.10 118 / 0.24);
+  --tier-yg-bar: oklch(0.58 0.15 118 / 0.56);
+  --tier-yg-bd: oklch(0.68 0.15 118 / 0.44);
+  --tier-yg-fg: oklch(0.95 0.04 118);
+
+  --tier-tle-bg: oklch(0.40 0.10 86 / 0.22);
+  --tier-tle-bar: oklch(0.64 0.15 86 / 0.48);
+  --tier-tle-bd: oklch(0.75 0.15 86 / 0.62);
+  --tier-tle-fg: oklch(0.92 0.10 86);
+
+  --tier-tle-cut-bg: oklch(0.24 0.04 86 / 0.36);
+  --tier-tle-cut-bd: oklch(0.46 0.08 86 / 0.35);
+  --tier-tle-cut-fg: oklch(0.76 0.10 86);
+
+  --tier-wa-bg: oklch(0.26 0.08 25 / 0.40);
+  --tier-wa-bd: oklch(0.58 0.18 25 / 0.55);
+  --tier-wa-fg: oklch(0.82 0.14 25);
+
+  --tier-err-bg: oklch(0.22 0.05 310 / 0.42);
+  --tier-err-bd: oklch(0.48 0.12 310 / 0.42);
+  --tier-err-fg: oklch(0.76 0.13 310);
+
+  --warn-compile: oklch(0.72 0.17 25);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Ubuntu, 'M PLUS 1', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: 'M PLUS 1 Code', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Canvas & Atmospheric Grid */
+.canvas {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  padding: 34px 46px 28px;
+  display: flex;
+  flex-direction: column;
+  background-image:
+    radial-gradient(ellipse 900px 420px at 82% -8%, var(--accent-glow), transparent 65%),
+    linear-gradient(to right, oklch(1 0 0 / 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(1 0 0 / 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+/* Common Header */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.eyebrow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* Common Footer */
+.footer {
+  margin-top: auto;
+  padding-top: 13px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.repo-badge {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.page-num {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-bright);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+
+/* Slide 4 Hybrid Bar Heatmap Cells */
+.cell {
+  position: relative;
+  height: 30px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.cell .bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  border-radius: 0 2px 2px 0;
+}
+
+.cell .tl-tick {
+  position: absolute;
+  left: 66.67%; /* 100% TL on a 0%-150% scale */
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: oklch(1 0 0 / 0.16);
+  z-index: 2;
+}
+
+.cell .val {
+  position: relative;
+  z-index: 3;
+  text-shadow: 0 1px 3px oklch(0 0 0 / 0.85);
+}
+
+.tier-blue  { background: var(--tier-blue-bg);  border: 1px solid var(--tier-blue-bd);  color: var(--tier-blue-fg); }
+.tier-blue .bar  { background: var(--tier-blue-bar); }
+.tier-cyan  { background: var(--tier-cyan-bg);  border: 1px solid var(--tier-cyan-bd);  color: var(--tier-cyan-fg); }
+.tier-cyan .bar  { background: var(--tier-cyan-bar); }
+.tier-green { background: var(--tier-green-bg); border: 1px solid var(--tier-green-bd); color: var(--tier-green-fg); }
+.tier-green .bar { background: var(--tier-green-bar); }
+.tier-yg    { background: var(--tier-yg-bg);    border: 1px solid var(--tier-yg-bd);    color: var(--tier-yg-fg); }
+.tier-yg .bar    { background: var(--tier-yg-bar); }
+.tier-tle-near { background: var(--tier-tle-bg); border: 1px dashed var(--tier-tle-bd); color: var(--tier-tle-fg); }
+.tier-tle-near .bar { background: var(--tier-tle-bar); }
+.tier-tle-cut { background: var(--tier-tle-cut-bg); border: 1px solid var(--tier-tle-cut-bd); color: var(--tier-tle-cut-fg); }
+.tier-wa    { background: var(--tier-wa-bg);    border: 1px solid var(--tier-wa-bd);    color: var(--tier-wa-fg); }
+.tier-err   { background: var(--tier-err-bg);   border: 1px solid var(--tier-err-bd);   color: var(--tier-err-fg); }

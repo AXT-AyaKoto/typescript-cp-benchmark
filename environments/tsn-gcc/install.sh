@@ -13,7 +13,7 @@ esac
 
 # Install tsn prebuilt release into /opt/tsn with launcher in /usr/local/bin
 curl -fsSL https://tsn.build/install.sh -o /tmp/tsn-install.sh
-TSN_INSTALL_DIR=/opt/tsn TSN_BIN_DIR=/usr/local/bin sh /tmp/tsn-install.sh
+TSN_VERSION="v0.5.3" TSN_INSTALL_DIR=/opt/tsn TSN_BIN_DIR=/usr/local/bin sh /tmp/tsn-install.sh
 rm -f /tmp/tsn-install.sh
 chmod -R a+rX /opt/tsn
 chmod a+rx /usr/local/bin/tsn

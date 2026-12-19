@@ -344,7 +344,7 @@ function Main(inputText: string): void {
         })
     }
     // 幅と高さからチョコ番号を取れるようにしておく
-    const chocoIDs: Record<`w=${number},h=${number}`, number[]> = {};
+    const chocoIDs: Record<string, number[]> = {};
     chocolates.forEach(({ h, w }, index) => {
         const key = `w=${w},h=${h}`;
         if (chocoIDs[key] == null) {
@@ -362,12 +362,12 @@ function Main(inputText: string): void {
         if (widthTreap.get({ w, h }) == null) {
             widthTreap.insert({ w, h }, 1);
         } else {
-            widthTreap.insert({ w, h }, widthTreap.get({ w, h }) + 1);
+            widthTreap.insert({ w, h }, widthTreap.get({ w, h })! + 1);
         }
         if (heightTreap.get({ w, h }) == null) {
             heightTreap.insert({ w, h }, 1);
         } else {
-            heightTreap.insert({ w, h }, heightTreap.get({ w, h }) + 1);
+            heightTreap.insert({ w, h }, heightTreap.get({ w, h })! + 1);
         }
     });
     // ここから探索！

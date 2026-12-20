@@ -37,7 +37,7 @@
 | 環境 ID | カテゴリ | 構成 | コンパイルコマンド | 実行コマンド | 備考 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `bun-latest-direct` | `direct` | Bun Latest | （なし） | `bun Main.ts --no-install` | コンパイルステップを省略し `.ts` を直接実行（`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定） |
-| `bun-latest-aot` | `aot` | Bun Latest (`bun build --compile`) | `bun build --compile Main.ts --outfile /judge/main` | `./main` | JSC 内蔵の単一実行バイナリを生成して実行（`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定により AtCoder の Node/Deno 相当 1 GiB スタック上限に揃え、`abc448-d` 等の深い再帰に対応） |
+| `bun-latest-aot` | `aot` | Bun Latest (`bun build --compile --aot`) | `bun build --compile --aot Main.ts --outfile /judge/main` | `./main` | Bun の AOT コンパイラ（`bun compile` 相当）により JIT を含まないネイティブ機械語の単一実行バイナリを生成して実行（`BUN_JSC_maxPerThreadStackUsage = "1073741824"`（1 GiB）設定により AtCoder の Node/Deno 相当 1 GiB スタック上限に揃え、`abc448-d` 等の深い再帰に対応） |
 | `node-latest-strip` | `direct` | Node.js Latest LTS | （なし） | `node --stack-size={memory:kb} Main.ts` | ネイティブ Type Stripping（`--stack-size={memory:kb}` 指定）。実行時型チェックなし、`enum` / `namespace` / parameter properties 非対応、`node_modules` 内の未コンパイル `.ts` は `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` となる（JSR npm 互換パッケージは事前トランスパイル済み `.js` を配布するため `sample-libs` を含む `5/5 AC` を確認） |
 
 ### D. AOT ネイティブコンパイラ枠（`aot`）
